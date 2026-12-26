@@ -42,6 +42,8 @@ final class AskPanelViewController: NSViewController {
     /// Gives the keyboard back to the tab.
     var onLeave: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    /// A bar named in an answer was clicked, 0-based.
+    var onBarChosen: ((Int) -> Void)?
 
     init(session: AssistantSession) {
         self.session = session
@@ -142,6 +144,12 @@ final class AskPanelViewController: NSViewController {
         box.needsDisplay = true
     }
 
+    /// Only shows it: the question being written, and what it is about, stay (1a).
+    private func go(toBar bar: Int) {
+        onBarChosen?(bar)
+        focus()
+    }
+
     private func refresh() {
         guard isViewLoaded else { return }
         let isSetUp = session.isSetUp
@@ -149,23 +157,25 @@ final class AskPanelViewController: NSViewController {
             stop: stopButton, tryAgain: tryAgainButton, settings: settingsButton)
         var (isNew, hasMoved) = (false, false)
         let all = session.exchanges
+        let bars = context?()?.song.measureHeaders.count ?? 0
         while exchanges.count > all.count { exchanges.removeLast().removeFromSuperview() }
         for (index, exchange) in all.enumerated() {
             if index == exchanges.count {
                 let view = AskExchangeView(
-                    exchange, buttons: buttons, isShown: index == session.shownIndex
-                ) { [weak self] in self?.session.look(at: index) }
+                    exchange, buttons: buttons, isShown: index == session.shownIndex, bars: bars,
+                    onLook: { [weak self] in self?.session.look(at: index) },
+                    onBar: { [weak self] in self?.go(toBar: $0) })
                 page.addSubview(view)
                 exchanges.append(view)
                 isNew = true
             } else if exchanges[index].exchange != exchange {
                 exchanges[index].show(
-                    exchange, buttons: buttons, isShown: index == session.shownIndex)
+                    exchange, buttons: buttons, isShown: index == session.shownIndex, bars: bars)
                 isNew = true
             } else if exchanges[index].isShown != (index == session.shownIndex) {
                 // Looking at an edit again leaves the chat where it was scrolled to.
                 exchanges[index].show(
-                    exchange, buttons: buttons, isShown: index == session.shownIndex)
+                    exchange, buttons: buttons, isShown: index == session.shownIndex, bars: bars)
                 hasMoved = true
             }
         }

@@ -178,6 +178,11 @@ public actor AssistantConversation {
         var told = facts.isEmpty ? [] : ["Facts worked out by the app, which are right:\n" + facts]
         let names = service.isLocal ? ChordGuess.text(for: place, in: song, track: track) : ""
         if !names.isEmpty { told.append(names) }
+        if let hint = AssistantHints.text(for: question) {
+            told.append(hint)
+            let odd = SuspectPlaces.text(for: place, in: song, track: track)
+            if !odd.isEmpty { told.append(odd) }
+        }
         memory.messages.append(
             .player(([question, place.words] + news + told).joined(separator: "\n\n")))
         if isNew, service.isLocal, !hasChordNames(song) {
@@ -189,6 +194,7 @@ public actor AssistantConversation {
         var copy = memory.waiting?.after ?? song
         var start = copy
         var hasStarted = false
+        let isOnlyAsked = AssistantHints.forbidsChanges(question)
         var fingering = Fingering()
         for _ in 0..<Self.mostRounds {
             let answer = try await send()
@@ -229,6 +235,16 @@ public actor AssistantConversation {
                 return try finish(
                     reply, from: original, to: copy, isChanged: copy != start,
                     hasTried: hasStarted)
+            }
+            if isOnlyAsked {
+                for call in answer.calls {
+                    memory.messages.append(
+                        .result(
+                            call: call.id,
+                            text: "Not done: the player asked for nothing to be changed. Answer "
+                                + "in words, without calling a tool."))
+                }
+                continue
             }
             if !hasStarted {
                 hasStarted = true

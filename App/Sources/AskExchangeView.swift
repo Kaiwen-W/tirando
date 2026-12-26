@@ -21,31 +21,36 @@ final class AskExchangeView: NSView {
     /// Its edit is in the tab's place now.
     private(set) var isShown: Bool
     private let onLook: () -> Void
+    private let onBar: (Int) -> Void
     private var card: EditCard?
     /// "Look again", unless its edit is shown now.
     var lookButton: NSButton? { card?.lookButton }
 
     init(
-        _ exchange: AssistantSession.Exchange, buttons: Buttons, isShown: Bool,
-        onLook: @escaping () -> Void
+        _ exchange: AssistantSession.Exchange, buttons: Buttons, isShown: Bool, bars: Int,
+        onLook: @escaping () -> Void, onBar: @escaping (Int) -> Void
     ) {
         self.exchange = exchange
         self.isShown = isShown
         self.onLook = onLook
+        self.onBar = onBar
         question = Self.text(NSAttributedString(string: exchange.question), size: 13)
         place = NSTextField(labelWithString: "")
         super.init(frame: .zero)
         place.font = .systemFont(ofSize: 11)
         place.textColor = .tertiaryLabelColor
         for view in [bubble, question, place] { addSubview(view) }
-        show(exchange, buttons: buttons, isShown: isShown)
+        show(exchange, buttons: buttons, isShown: isShown, bars: bars)
     }
 
     required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
 
-    func show(_ exchange: AssistantSession.Exchange, buttons: Buttons, isShown: Bool) {
+    /// `bars` is how many the song has: an answer's names of others aren't links.
+    func show(
+        _ exchange: AssistantSession.Exchange, buttons: Buttons, isShown: Bool, bars: Int
+    ) {
         self.exchange = exchange
         self.isShown = isShown
         card = nil
@@ -67,10 +72,12 @@ final class AskExchangeView: NSView {
             rows = [Self.line([spinner, words, buttons.stop])]
             texts = [words.stringValue]
         case .answered(let answer, let notes):
-            rows =
-                notes.map { NoteRow($0) }
-                + (answer.isEmpty
-                    ? [] : [Self.text(AskPanelViewController.formatted(answer), size: 13)])
+            rows = notes.map { NoteRow($0) }
+            if !answer.isEmpty {
+                let view = AnswerView(AskPanelViewController.formatted(answer, bars: bars))
+                view.onBar = onBar
+                rows.append(view)
+            }
             texts = notes + (answer.isEmpty ? [] : [answer])
             if let edit = exchange.edit {
                 let card = EditCard(edit, isShown: isShown, onLook: onLook)
@@ -107,6 +114,7 @@ final class AskExchangeView: NSView {
             let height: CGFloat
             switch row {
             case let text as NSTextField: height = Self.size(of: text, width: width).height
+            case let answer as AnswerView: height = answer.arrange(width: width)
             case let row as IconRow: height = row.arrange(width: width)
             case let card as EditCard: height = card.arrange(width: width)
             default: height = row.fittingSize.height

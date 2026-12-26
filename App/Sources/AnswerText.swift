@@ -1,10 +1,10 @@
 import AppKit
 
 /// The assistant's answers use a few Markdown marks: headings, lists, bold, italic (S9.6). They
-/// become plain formatted text. A link keeps only its words, so nothing in an answer can be
-/// clicked.
+/// become plain formatted text. A web link keeps only its words; only the bars of the song that it
+/// names can be clicked (S9.11).
 extension AskPanelViewController {
-    static func formatted(_ text: String) -> NSAttributedString {
+    static func formatted(_ text: String, bars: Int = 0) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for line in text.components(separatedBy: .newlines) {
             let words = line.trimmingCharacters(in: .whitespaces)
@@ -39,6 +39,9 @@ extension AskPanelViewController {
             result.addAttribute(
                 .paragraphStyle, value: style,
                 range: NSRange(location: own, length: result.length - own))
+        }
+        for (range, bar) in BarLinks.find(in: result.string, bars: bars) {
+            result.addAttribute(.link, value: BarLinks.link(to: bar), range: range)
         }
         return result
     }

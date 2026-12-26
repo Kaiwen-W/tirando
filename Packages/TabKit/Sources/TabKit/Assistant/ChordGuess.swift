@@ -279,14 +279,14 @@ struct WrittenChords {
 }
 
 extension StaffKey {
-    fileprivate func hasNote(_ note: Int) -> Bool {
+    func hasNote(_ note: Int) -> Bool {
         (0..<7).contains {
             (WrittenPitch.semitones[$0] + alteration(ofLetter: $0) + 12) % 12 == note
         }
     }
 
     /// "F#", "Bb".
-    fileprivate func name(of note: Int) -> String {
+    func name(of note: Int) -> String {
         usualPitch(note + 60).bassName
     }
 }

@@ -422,6 +422,68 @@ import Testing
         }
     }
 
+    /// How to look for mistakes goes with a question about them, and with no other (S9.11).
+    @Test func aQuestionAboutMistakesSaysHowToReportThem() async throws {
+        let song = try softSpot()
+        let saved = SavedAnswers([says("None."), says("G."), says("None.")])
+        let talk = conversation(saved)
+        let look = AssistantExtra.spotMistakes.request(for: .wholeSong)
+        for question in [look, "Which key is this?", "Is anything wrong in bar 3?"] {
+            _ = try await talk.ask(question, about: .wholeSong, song: song)
+        }
+        let asked = await saved.lastMessages
+        for words in ["Don't call a tool", "\"- Bar 12, beat 3: \"", "the wrong string"] {
+            #expect(asked[0].contains(words) && asked[2].contains(words), "\(words)")
+            #expect(!asked[1].contains(words), "\(words)")
+        }
+        // Someone who wants a change isn't told that there is none to make.
+        let fix = SavedAnswers([says("Done.")])
+        _ = try await conversation(fix).ask(
+            "Fix the mistake in bar 12", about: .wholeSong, song: song)
+        #expect(await !fix.lastMessages[0].contains("Don't call a tool"))
+    }
+
+    /// "Spot mistakes" only tells. A model that tries to change the song anyway is refused.
+    @Test func withoutChangingAnythingMeansJustThat() async throws {
+        let song = try softSpot()
+        let saved = SavedAnswers([
+            edits(thump), says("- Bar 2, beat 1: wrong."), edits(thump), says("Done."),
+        ])
+        let talk = conversation(saved)
+        let lock = Lock(song)
+        let look = AssistantExtra.spotMistakes.request(for: .wholeSong)
+        let reply = try await talk.ask(
+            look, about: .wholeSong, song: song, startEditing: { await lock.close() })
+        #expect(reply.proposal == nil && reply.said == "- Bar 2, beat 1: wrong.")
+        #expect(reply.notes.isEmpty)
+        // The song stays open for editing meanwhile.
+        #expect(await lock.count == 0)
+        #expect(try #require(await saved.sent.last).contains("asked for nothing to be changed"))
+        // The next request may change it.
+        let fix = try await talk.ask(
+            "Fix it", about: .wholeSong, song: song, startEditing: { await lock.close() })
+        #expect(fix.proposal != nil)
+    }
+
+    /// By itself Qwen4 finds few mistakes, and Sol missed two of five in No Punctuation, so every
+    /// model gets the places the app finds odd (S9.11), and only with a question about mistakes.
+    @Test func everyModelGetsOddPlacesToStartFrom() async throws {
+        let song = try softSpot()
+        let look = AssistantExtra.spotMistakes.request(for: .wholeSong)
+        let words = "Places the app finds odd"
+        let local = AssistantService.thisMac(try LocalAddress("http://localhost:1234"))
+        for isLocal in [false, true] {
+            let saved = SavedAnswers([says("None."), says("G.")])
+            let talk =
+                isLocal ? conversation(saved, service: local) : conversation(saved)
+            _ = try await talk.ask(look, about: .wholeSong, song: song)
+            _ = try await talk.ask("Which key is this?", about: .wholeSong, song: song)
+            let asked = await saved.lastMessages
+            #expect(asked[0].contains(words) && asked[0].contains("- Bar 2, beat 3: "))
+            #expect(!asked[1].contains(words))
+        }
+    }
+
     /// Qwen4 names chords after their bass alone, so it gets names worked out by the app (S9.10).
     @Test func onlyALocalModelGetsChordNamesToStartFrom() async throws {
         var song = try softSpot()

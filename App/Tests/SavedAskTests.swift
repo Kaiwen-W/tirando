@@ -107,7 +107,7 @@ import Testing
         let folder = TestFiles.url("Fixtures/assistant")
         let files = try FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: nil)
-        #expect(files.count == 14)
+        #expect(files.count == 16)
         for file in files {
             #expect(!(try String(contentsOf: file, encoding: .utf8)).contains("sk-"))
         }

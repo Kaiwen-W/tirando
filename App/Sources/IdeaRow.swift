@@ -7,6 +7,9 @@ extension AssistantExtra {
             switch self {
             case .nameChords: "squareshape.split.3x3"
             case .suggestFingering: "hand.raised"
+            case .simplify: "line.3.horizontal.decrease"
+            case .practiceAdvice: "metronome"
+            case .spotMistakes: "magnifyingglass"
             }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }

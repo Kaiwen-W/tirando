@@ -196,6 +196,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
             return .init(song: score.song, track: score.editor.track, place: score.placeToAskAbout)
         }
         ask.onLeave = { [weak self] in self?.focusTab() }
+        ask.onBarChosen = { [weak score] bar in
+            // It can have been deleted since the answer came.
+            guard let score, score.song.measureHeaders.indices.contains(bar) else { return }
+            score.jump(toBar: bar)
+        }
         connectEdits(of: ask.session)
         ask.onOpenSettings = {
             (NSApp.delegate as? AppDelegate)?.openSettings(at: .ai)

@@ -172,6 +172,12 @@ enum SongFacts {
         return sounding.map(\.pitch).min { $0.midi < $1.midi }
     }
 
+    /// The root of a chord and every note its name asks for, 0 = C … 11 = B; nil for what isn't a
+    /// chord name.
+    static func pitches(of name: String) -> (root: Int, all: Set<Int>)? {
+        ChordNotes(name).map { ($0.root.pitchClass, Set($0.notes.map(\.pitchClass))) }
+    }
+
     // MARK: Roles
 
     /// "iii with F# in the bass", "iv, borrowed from G minor: its E flat is not in G major". nil

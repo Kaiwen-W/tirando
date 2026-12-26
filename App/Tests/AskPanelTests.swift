@@ -298,14 +298,20 @@ import Testing
         let saved = SavedAnswers([says("Yes.")])
         let (controller, window, ask) = try open(saved)
         defer { tidy(controller) }
-        #expect(ask.ideaRows.map(\.title) == ["Name chords", "Suggest fingering"])
+        #expect(
+            ask.ideaRows.map(\.title) == [
+                "Name chords", "Suggest fingering", "Simplify", "Practice advice", "Spot mistakes",
+            ])
         #expect(
             ask.ideaRows.map(\.explanation) == [
                 "Writes the names of chords that have none yet.",
                 "Says which finger of the fretting hand plays each note.",
+                "Fewer notes, the same tune and bass.",
+                "What is hard here, and how to work on it.",
+                "Notes that look like slips. It only tells you.",
             ])
         #expect(ask.ideaRows.allSatisfy { isShown($0) && $0.warning == nil })
-        #expect(ask.ideaHeadings.map(\.stringValue) == ["Changes the song"])
+        #expect(ask.ideaHeadings.map(\.stringValue) == ["Changes the song", "Only answers"])
         #expect(ask.ideaHeadings.allSatisfy { isShown($0) })
 
         try #require(ask.ideaRows.dropFirst(1).first).performClick(nil)
@@ -339,9 +345,16 @@ import Testing
         #expect(ask.ideasButton.title == "Ideas" && isShown(ask.ideasButton))
         for _ in 0..<2 {
             let items = try ideas(ask)
-            #expect(items.map(\.title) == ["Changes the song", "Name chords", "Suggest fingering"])
-            #expect(items.map(\.isSectionHeader) == [true, false, false])
-            #expect(items.dropFirst().allSatisfy { $0.image != nil && $0.subtitle == nil })
+            #expect(
+                items.map(\.title) == [
+                    "Changes the song", "Name chords", "Suggest fingering", "Simplify", "",
+                    "Only answers", "Practice advice", "Spot mistakes",
+                ])
+            #expect(items.indices.filter { items[$0].isSectionHeader } == [0, 5])
+            #expect(items.indices.filter { items[$0].isSeparatorItem } == [4])
+            #expect(
+                items.filter { !$0.isSectionHeader && !$0.isSeparatorItem }
+                    .allSatisfy { $0.image != nil && $0.subtitle == nil })
             try choose("Suggest fingering", ask)
             #expect(ask.questionBox.string == "Suggest a fingering for this bar")
             #expect(isInBox(window, ask))
@@ -367,8 +380,8 @@ import Testing
         try setUp(.thisMac)
         let (controller, _, ask) = try open()
         defer { tidy(controller) }
-        #expect(ask.ideaRows.map(\.warning) == [warning, nil])
-        #expect(try ideas(ask).map(\.subtitle) == [nil, warning, nil])
+        #expect(ask.ideaRows.map(\.warning) == [warning, nil, nil, nil, nil])
+        #expect(try ideas(ask).map(\.subtitle) == [nil, warning, nil, nil, nil, nil, nil, nil])
         // Another one is chosen in Settings while the song is open.
         setting.provider = .openAI
         #expect(ask.ideaRows.allSatisfy { $0.warning == nil })
@@ -378,7 +391,7 @@ import Testing
     @Test func thereAreNoIdeasBeforeSomeoneCanAnswer() throws {
         let (controller, _, ask) = try open()
         defer { tidy(controller) }
-        #expect(ask.ideaRows.count == 2)
+        #expect(ask.ideaRows.count == 5)
         #expect(ask.ideaRows.allSatisfy { !isShown($0) } && !isShown(ask.ideasButton))
         #expect(ask.ideaHeadings.allSatisfy { !isShown($0) })
     }
@@ -393,7 +406,14 @@ import Testing
             window.setContentSize(NSSize(width: 1100, height: height))
             window.layoutIfNeeded()
             ask.view.layoutSubtreeIfNeeded()
-            let column: [NSView] = ask.ideaHeadings + ask.ideaRows + ask.exampleButtons
+            // Each heading stands above the rows of its own group.
+            let groups = AssistantExtra.Group.allCases
+            #expect(ask.ideaHeadings.count == groups.count)
+            let ideas = zip(ask.ideaHeadings, groups).flatMap { heading, group in
+                [heading as NSView] + ask.ideaRows.filter { $0.extra.group == group }
+            }
+            let column: [NSView] = ideas + ask.exampleButtons
+            #expect(ideas.count == ask.ideaHeadings.count + ask.ideaRows.count)
             let frames = column.map { $0.convert($0.bounds, to: ask.view) }
             for (upper, lower) in zip(frames, frames.dropFirst()) {
                 #expect(upper.maxY <= lower.minY, "\(height)")
@@ -653,7 +673,7 @@ import Testing
             font(words)?.fontDescriptor.symbolicTraits.contains(.bold) == true
         }
         #expect(isBold("G major") && isBold("The key") && !isBold("really") && !isBold("One"))
-        // Nothing in an answer can be clicked.
+        // A web address can't be clicked, whatever an answer says.
         var links = 0
         text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) {
             value, _, _ in if value != nil { links += 1 }
@@ -664,6 +684,133 @@ import Testing
             AskPanelViewController.formatted("2 * 3 * 4, E5* and F#_x_").string
                 == "2 * 3 * 4, E5* and F#_x_")
         #expect(AskPanelViewController.formatted("").string.isEmpty)
+    }
+
+    /// The words that can be clicked in an answer about a song with 40 bars, and the bar each goes
+    /// to.
+    private func barLinks(_ answer: String) -> [String] {
+        let text = AskPanelViewController.formatted(answer, bars: 40)
+        var found: [String] = []
+        text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) {
+            value, range, _ in
+            guard let value else { return }
+            let bar = BarLinks.bar(of: value).map { "\($0 + 1)" } ?? "?"
+            found.append((text.string as NSString).substring(with: range) + " > " + bar)
+        }
+        return found
+    }
+
+    @Test(arguments: [
+        ("Start with bar 18, then Bar 21.", ["bar 18 > 18", "Bar 21 > 21"]),
+        ("- Bars 17–24: slowly\n- bars 3-4", ["Bars 17–24 > 17", "bars 3-4 > 3"]),
+        ("From bars 9 to 12 on", ["bars 9 to 12 > 9"]),
+        ("Bars 4 and 20 have F#", ["Bars 4 > 4", "20 > 20"]),
+        ("bars 3, 7–8 and 11.", ["bars 3 > 3", "7–8 > 7", "11 > 11"]),
+        ("**Bar 12, beat 3:** and bar **13**", ["Bar 12 > 12", "bar 13 > 13"]),
+        ("Bar 12’s bass, bar 5's tune", ["Bar 12 > 12", "bar 5 > 5"]),
+        // Only bars that are there.
+        ("bar 0, bar 40, bar 41, bars 38–44, bars 12–9", ["bar 40 > 40"]),
+        ("bars 38, 41 and 40", ["bars 38 > 38", "40 > 40"]),
+        // Numbers of something else.
+        ("bars 4–8, 10 times, and bars 5 and 3 beats", ["bars 4–8 > 4", "bars 5 > 5"]),
+        // As Qwen4 wrote it.
+        ("**Bar 17, 19, 21, 23**: high", ["Bar 17 > 17", "19 > 19", "21 > 21", "23 > 23"]),
+        ("Bar 12, 60 BPM; bar 5, beat 2 and 3", ["Bar 12 > 12", "bar 5 > 5"]),
+        ("Bar 12, 3 notes. 8 bars, a 12-bar blues, crowbar 3, bar 5th, bar 2.5", ["Bar 12 > 12"]),
+        ("[bar 7](https://example.com) and [this](https://example.com)", ["bar 7 > 7"]),
+    ])
+    func barNamesInAnswersBecomeLinks(answer: String, links: [String]) {
+        #expect(barLinks(answer) == links)
+    }
+
+    private func answerViews(in view: NSView) -> [AnswerView] {
+        view.subviews.flatMap { ($0 as? AnswerView).map { [$0] } ?? answerViews(in: $0) }
+    }
+
+    /// The middle of these words, in the window.
+    private func place(of words: String, in answer: AnswerView) throws -> CGPoint {
+        let range = (answer.string as NSString).range(of: words)
+        try #require(range.length > 0)
+        let screen = answer.firstRect(forCharacterRange: range, actualRange: nil)
+        let window = try #require(answer.window)
+        let rect = window.convertFromScreen(screen)
+        return CGPoint(x: rect.midX, y: rect.midY)
+    }
+
+    private func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ window: NSWindow) throws
+        -> NSEvent
+    {
+        try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: 1))
+    }
+
+    /// 1a: it only shows the bar. The cursor, and so what the next question is about, stays.
+    @Test func clickingABarInAnAnswerOnlyGoesThere() async throws {
+        try setUp()
+        let (controller, window, ask) = try open(
+            SavedAnswers([says("Hardest: **bar 3**. Leave bar 17 alone.")]))
+        defer { tidy(controller) }
+        await self.ask("What is hard?", ask)
+        type("And then", ask)
+        let answer = try #require(answerViews(in: ask.view).first)
+        let (song, cursor) = (controller.score.song, controller.score.cursor)
+        #expect(controller.score.scoreView.highlight == nil)
+
+        func click(_ words: String) throws {
+            let point = try place(of: words, in: answer)
+            #expect(window.contentView?.superview?.hitTest(point) === answer)
+            // What a window on the screen does before it passes a click on.
+            window.makeFirstResponder(answer)
+            // The text waits for the button to come up.
+            NSApp.postEvent(try mouse(.leftMouseUp, point, window), atStart: true)
+            answer.mouseDown(with: try mouse(.leftMouseDown, point, window))
+        }
+        try click("bar 17")
+        #expect(controller.score.scoreView.highlight == nil)
+        try click("bar 3")
+        let lit = try #require(controller.score.scoreView.highlight)
+        controller.score.scoreView.flash(bar: 2)
+        #expect(controller.score.scoreView.highlight?.frame == lit.frame)
+
+        #expect(controller.score.song == song && controller.score.cursor == cursor)
+        #expect(controller.score.selection == nil && ask.placeLabel.stringValue == "Bar 1")
+        #expect(ask.questionBox.string == "And then" && isInBox(window, ask))
+    }
+
+    /// A bar deleted since the answer came.
+    @Test func aBarThatIsGoneGoesNowhere() async throws {
+        try setUp()
+        let (controller, _, ask) = try open(SavedAnswers([says("See bar 4.")]))
+        defer { tidy(controller) }
+        await self.ask("Where?", ask)
+        ask.onBarChosen?(4)
+        #expect(controller.score.scoreView.highlight == nil)
+        ask.onBarChosen?(3)
+        #expect(controller.score.scoreView.highlight != nil)
+    }
+
+    /// A: blue words, with a line under them only while the pointer is there.
+    @Test func aBarNameIsUnderlinedUnderThePointer() async throws {
+        try setUp()
+        let (controller, window, ask) = try open(SavedAnswers([says("See bar 2 and bar 3 now.")]))
+        defer { tidy(controller) }
+        await self.ask("Where?", ask)
+        let answer = try #require(answerViews(in: ask.view).first)
+        func underlined() -> String {
+            answer.pointedAt.map { (answer.string as NSString).substring(with: $0) } ?? ""
+        }
+        #expect(underlined().isEmpty)
+        for (words, line) in [("bar 2", "bar 2"), ("bar 3", "bar 3"), ("now", "")] {
+            answer.mouseMoved(
+                with: try mouse(.mouseMoved, try place(of: words, in: answer), window))
+            #expect(underlined() == line)
+        }
+        #expect(answer.linkTextAttributes?[.foregroundColor] as? NSColor == .linkColor)
+        #expect(answer.linkTextAttributes?[.underlineStyle] == nil)
+        #expect(answer.isSelectable && !answer.isEditable)
     }
 
     /// The newest is at the bottom, but a long answer is read from its question on.

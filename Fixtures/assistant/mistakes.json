@@ -1,0 +1,190 @@
+{
+ "soft-spot": [
+  {
+   "bar": 13,
+   "beat": 3,
+   "what": "D4 is D14, a digit too many",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 13,
+     "beats": [
+      3
+     ],
+     "voice": "thumb",
+     "string": "D",
+     "fret": 14
+    }
+   ]
+  },
+  {
+   "bar": 26,
+   "beat": 1,
+   "what": "the chord Gmaj7 is called Fmaj7",
+   "commands": [
+    {
+     "op": "set_chord",
+     "from_bar": 26,
+     "beats": [
+      1
+     ],
+     "value": "Fmaj7"
+    }
+   ]
+  },
+  {
+   "bar": 45,
+   "beat": 2,
+   "what": "B3 is on the string below, G3",
+   "commands": [
+    {
+     "op": "remove_note",
+     "from_bar": 45,
+     "beats": [
+      2
+     ],
+     "voice": "thumb",
+     "string": "B"
+    },
+    {
+     "op": "set_note",
+     "from_bar": 45,
+     "beats": [
+      2
+     ],
+     "voice": "thumb",
+     "string": "G",
+     "fret": 3
+    }
+   ]
+  },
+  {
+   "bar": 52,
+   "beat": 3,
+   "what": "D2 is a fret too high, D3; bar 20 is the same bar",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 52,
+     "beats": [
+      3
+     ],
+     "voice": "thumb",
+     "string": "D",
+     "fret": 3
+    }
+   ]
+  },
+  {
+   "bar": 83,
+   "beat": 2,
+   "what": "open G is G1, under Em9",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 83,
+     "beats": [
+      2
+     ],
+     "voice": "thumb",
+     "string": "G",
+     "fret": 1
+    }
+   ]
+  }
+ ],
+ "no-punctuation": [
+  {
+   "bar": 13,
+   "beat": 2.5,
+   "what": "D2 is a fret too low, D1; bar 9 is the same bar",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 13,
+     "beats": [
+      2.5
+     ],
+     "voice": "thumb",
+     "string": "D",
+     "fret": 1
+    }
+   ]
+  },
+  {
+   "bar": 22,
+   "beat": 2.5,
+   "what": "D2 is on another string, B2",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 22,
+     "beats": [
+      2.5
+     ],
+     "voice": "thumb",
+     "string": "B",
+     "fret": 2
+    },
+    {
+     "op": "remove_note",
+     "from_bar": 22,
+     "beats": [
+      2.5
+     ],
+     "voice": "thumb",
+     "string": "D"
+    }
+   ]
+  },
+  {
+   "bar": 28,
+   "beat": 3,
+   "what": "the chord D7 is called Bb7",
+   "commands": [
+    {
+     "op": "set_chord",
+     "from_bar": 28,
+     "beats": [
+      3
+     ],
+     "value": "Bb7"
+    }
+   ]
+  },
+  {
+   "bar": 58,
+   "beat": 2.5,
+   "what": "A3 is A13, a digit too many",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 58,
+     "beats": [
+      2.5
+     ],
+     "voice": "thumb",
+     "string": "A",
+     "fret": 13
+    }
+   ]
+  },
+  {
+   "bar": 73,
+   "beat": 3,
+   "what": "G2 is a fret too high, G3",
+   "commands": [
+    {
+     "op": "set_note",
+     "from_bar": 73,
+     "beats": [
+      3
+     ],
+     "voice": "thumb",
+     "string": "G",
+     "fret": 3
+    }
+   ]
+  }
+ ]
+}

@@ -80,7 +80,17 @@ Every technique is also in the menus, with its shortcut.
 
 Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. Its answers can be wrong.
 
-Two requests are ready to use, in the empty chat and later under Ideas: **Name chords** writes the names of chords that have none yet, and **Suggest fingering** gives every fretted note a finger of the fretting hand. A click writes the request in the box, where you can change it before you press Return. When you keep a fingering, the tab starts showing fingers. A model on your own Mac often names chords wrongly, so check each name.
+Five requests are ready to use, in the empty chat and later under Ideas. A click writes the request in the box, where you can change it before you press Return.
+
+- **Name chords** writes the names of chords that have none yet.
+- **Suggest fingering** gives every fretted note a finger of the fretting hand.
+- **Simplify** leaves out notes, and keeps the tune and the bass.
+- **Practice advice** says what is hard and how to work on it.
+- **Spot mistakes** looks for notes and chord names that seem to be slips. It only tells you, and it can miss some or be wrong about others. To have one put right, ask for it, for example “Fix the one in bar 12”.
+
+Bars named in an answer are blue. Click one to see it in the tab; the cursor stays where it is.
+
+When you keep a fingering, the tab starts showing fingers. A model on your own Mac often names chords wrongly, so check each name.
 
 When you ask for a change, such as “Add thumps on beats 2 and 4”, the AI works on a copy. The tab is locked while it does; Stop unlocks it. Then the changed bars take the tab's place, with every change marked and listed in words, and Before and After (`←` and `→`) switch between them. Play (`Space`) plays the changed bars of the version you're looking at. The “?” opens Settings › AI, which explains the marks. Nothing in your song changes until you press Keep, and `⌘Z` takes the whole change back. Discard leaves the song as it was. While the song is open, Look again in the chat shows an earlier change once more.
 

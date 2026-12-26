@@ -1,0 +1,50 @@
+{
+  "provider": "openAI",
+  "model": "gpt-6.2-sol",
+  "asks": [
+    {
+      "question": "What is hard in this song, and how should I practise it?",
+      "body": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "**Hardest: bar 18.** The little finger has to reach while the bass keeps going.\n\n- Bars 17–24: play the thumb alone first, at 60.\n- Bar 21: practise the change to D on its own, eight times.\n\nThen join bars 17–24 at 80 and go up by 5."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 16900,
+          "output_tokens": 210
+        }
+      }
+    },
+    {
+      "question": "Look for mistakes in this song, without changing anything",
+      "body": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "I found three notes that look like slips. I haven't changed anything.\n\n- **Bar 12, beat 3:** F on the D string against a G chord. Bars 4 and 20 have F♯ there.\n- **Bar 31, beat 1:** the bass is A, but the chord is named G.\n- **Bar 47, beat 2.5:** a B an octave higher than in bar 39."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 17300,
+          "output_tokens": 260
+        }
+      }
+    }
+  ]
+}

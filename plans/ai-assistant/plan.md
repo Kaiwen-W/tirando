@@ -291,10 +291,13 @@ The mockups show how all six extras are offered. Covers R8a, R8b, R16.
 
 ### S9.11 Simplify, practice advice, spot mistakes (UI)
 Uses the look chosen in S9.10. Covers R8c, R8d, R8e. For Simplify with a local model, try giving the melody's notes on the counts, worked out by the app: in S9.9's trials this kept the whole tune and bass in 19 of 24 bars Qwen4 hadn't been tuned on, but it can't go with every question (it broke ringing on).
-- [ ] Simplify: fewer notes, no wider stretch counting held notes, and each beat's tune note and each half bar's bass note kept: Sol 6 of 6, Qwen4 ≥ 4 of 6 (the spike's results).
-- [ ] Practice advice names real bars. Clicking one goes there.
-- [ ] Spot mistakes: in copies of both songs with 5 planted mistakes each, Sol finds ≥ 4 in each and reports ≤ 3 that aren't mistakes. It only reports; fixing is a separate edit.
-- Tests first: `AskPanelTests` (bar links); the planted mistakes are written before the prompt
+- [x] Simplify: fewer notes, no wider stretch counting held notes, and each beat's tune note and each half bar's bass note kept: Sol 6 of 6, Qwen4 ≥ 4 of 6 (the spike's results).
+- [x] Practice advice names real bars. Clicking one goes there.
+- [x] Spot mistakes: in copies of both songs with 5 planted mistakes each, Sol finds ≥ 4 in each and reports ≤ 3 that aren't mistakes. It only reports; fixing is a separate edit.
+- Look (picked by the user: A, 1a, 2a): bars named in an answer are blue words, underlined under the pointer. A click scrolls there and lights the bar up; the cursor and the next question's bars stay. A fix is asked for in words.
+- A question "without changing anything" can't change the song: the app refuses the model's edits.
+- How to look for mistakes goes with a question about them, not in the prompt, which is as long as it may get. With it go the places the app finds odd (`SuspectPlaces`): notes outside key and chord, frets far from the others in the bar, chord names that don't fit.
+- Tests first: `AskPanelTests` (bar links), `SuspectPlacesTests`; the planted mistakes are written before the prompt
 - Prove: `scripts/test-app.sh` · `scripts/ai-check.py --only simplify,mistakes --limit 1.50`
 
 ### S9.12 New bars and variations (UI)

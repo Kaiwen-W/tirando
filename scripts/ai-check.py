@@ -5,6 +5,7 @@
     OPENAI_API_KEY=… scripts/ai-check.py --limit 1.00
     scripts/ai-check.py --local --tries 3
     scripts/ai-check.py --only chords,fingering --limit 1.00
+    scripts/ai-check.py --only simplify,mistakes --limit 1.50
     scripts/ai-check.py --again out/ai-check/<folder>     judges saved results anew; asks nothing
 
 GOES ONLINE and costs money, unless --local: it sends the two songs in gp5-examples to OpenAI.
@@ -45,6 +46,7 @@ EDITS = {
     ("ring", "no-punctuation"): (RING, ["--bar", "2"], (2, 6)),
 }
 # The ready-made requests, as the app writes them. Each is asked about a copy (S9.10).
+MISTAKES = "Look for mistakes in the whole song, without changing anything"
 NAMES = "Name the chords in these bars that have no name yet"
 FINGERING = "Suggest a fingering for these bars"
 # As in the experiments: all names hidden, and the places given.
@@ -54,6 +56,8 @@ PLACES = ("Write chord names into the song, one at each of these places (bar@bea
 EXTRAS = {
     ("chords", "soft-spot"): (PLACES, [], (1, 89)),
     ("chords", "no-punctuation"): (PLACES, [], (1, 83)),
+    ("mistakes", "soft-spot"): (MISTAKES, [], (1, 89)),
+    ("mistakes", "no-punctuation"): (MISTAKES, [], (1, 83)),
     ("names", "soft-spot"): (NAMES, ["--bars", "1-16"], (1, 16)),
     ("names", "no-punctuation"): (NAMES, ["--bars", "1-16"], (1, 16)),
     ("fingering", "soft-spot"): (FINGERING, ["--bars", "1-8"], (1, 8)),
@@ -380,6 +384,56 @@ def judge_fingering(answer, path, bars):
     return wrong, count
 
 
+# ---- Mistakes
+
+def planted():
+    """The five mistakes in a copy of each song, written before the assistant was told how to look."""
+    with open(f"{ROOT}/Fixtures/assistant/mistakes.json") as file:
+        return json.load(file)
+
+
+def plant(options, song):
+    copy = f"{options.folder}/mistakes-{song}-asked.gp5"
+    if not options.again:
+        with open(f"{options.folder}/mistakes-{song}-plant.json", "w") as file:
+            commands = [command for mistake in planted()[song] for command in mistake["commands"]]
+            json.dump([{"name": "edit_song", "arguments": {"commands": commands}}], file)
+        tool("ai-edit", SONGS[song], "--calls", file.name, "--out", copy)
+    return copy
+
+
+def judge_mistakes(song, answer):
+    """What is wrong, how many of the five were found, and what else was reported. A list item is
+    about the first bar it names; the beat may be half a beat off."""
+    wrong, others = [], []
+    if answer["changes"]:
+        wrong.append("changed the song")
+    left = list(planted()[song])
+    for line in answer["said"].splitlines():
+        # Some models write a paragraph for each, which starts with its place just the same.
+        item = re.match(r"\s*(?:[-*•]|\d+[.)])\s+(.*)", line) or re.match(r"\W*(bar \d+, beat .*)", line, re.I)
+        if not item:
+            continue
+        words = item[1].replace("*", "")
+        place = re.search(r"\bbars?\s+(\d+)(?:[,:]?\s+(?:on\s+)?beats?\s+(\d+(?:\.\d+)?))?", words, re.I)
+        if not place:
+            continue
+        bar, beat = int(place[1]), place[2] and float(place[2])
+        found = [m for m in left if m["bar"] == bar and (beat is None or abs(m["beat"] - beat) <= 0.5)]
+        if found:
+            left.remove(found[0])
+        else:
+            others.append(words)
+    if len(left) > 1:
+        wrong.append(f"only {5 - len(left)} of 5 found")
+    if len(others) > 3:
+        wrong.append(f"{len(others)} others reported")
+    if left:
+        wrong_or_missed = "; ".join(f"bar {m['bar']}: {m['what']}" for m in left)
+        others.insert(0, f"MISSED {wrong_or_missed}")
+    return wrong, 5 - len(left), others
+
+
 # ---- Asking
 
 def ask(options, purse, song, question, where, name, path=None, reserve=RESERVE):
@@ -423,7 +477,9 @@ def extra(options, purse, request, song, number):
     """One of the ready-made requests."""
     question, where, bars = EXTRAS[request, song]
     name, path, reserve, hidden = f"{request}-{song}-{number}", None, RESERVE, []
-    if request != "fingering":
+    if request == "mistakes":
+        path = plant(options, song)
+    elif request != "fingering":
         stored = sorted(place for place in chord_names(SONGS[song]) if place[0] <= bars[1])
         # All of them, or every second one, to see that the others stay.
         hidden = stored if request == "chords" else stored[::2]
@@ -443,6 +499,10 @@ def extra(options, purse, request, song, number):
         if request == "fingering":
             result["wrong"], count = judge_fingering(answer, out, bars)
             more = f"  {count} fingers"
+        elif request == "mistakes":
+            result["wrong"], count, others = judge_mistakes(song, answer)
+            more = f"  {count} of 5 found, {len([o for o in others if not o.startswith('MISSED')])} others" + (
+                ": " + " | ".join(o[:110] for o in others) if others else "")
         else:
             result["wrong"], result["right"], odd = judge_names(request, song, hidden, answer, out)
             more = "  {} of {} names right".format(*result["right"]) + (": " + "; ".join(odd[:6]) if odd else "")
@@ -519,7 +579,7 @@ def main():
         if not os.environ.get("OPENAI_API_KEY"):
             sys.exit("Put the OpenAI key in the environment as OPENAI_API_KEY first.")
     wanted = options.only.split(",")
-    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache", "chords", "fingering"}:
+    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache", "chords", "fingering", "mistakes"}:
         sys.exit(f"No such check: {', '.join(sorted(unknown))}")
 
     # Builds it; after that the tool itself is run, so that questions can be asked side by side.

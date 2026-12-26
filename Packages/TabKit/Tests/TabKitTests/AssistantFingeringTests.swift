@@ -449,6 +449,26 @@ extension AssistantCommandTests {
             AssistantExtra.nameChords.warning(isLocal: true)?.contains("Check each name") == true)
         #expect(AssistantExtra.nameChords.warning(isLocal: false) == nil)
         #expect(AssistantExtra.suggestFingering.warning(isLocal: true) == nil)
+        #expect(
+            places.map(AssistantExtra.simplify.request) == [
+                "Simplify this bar", "Simplify this bar", "Simplify these bars",
+                "Simplify the whole song",
+            ])
+        #expect(
+            places.map(AssistantExtra.practiceAdvice.request) == [
+                "What is hard in this bar, and how should I practise it?",
+                "What is hard in this bar, and how should I practise it?",
+                "What is hard in these bars, and how should I practise them?",
+                "What is hard in the whole song, and how should I practise it?",
+            ])
+        #expect(
+            places.map(AssistantExtra.spotMistakes.request) == [
+                "Look for mistakes in this bar, without changing anything",
+                "Look for mistakes in this bar, without changing anything",
+                "Look for mistakes in these bars, without changing anything",
+                "Look for mistakes in the whole song, without changing anything",
+            ])
+        #expect(AssistantExtra.Group.answers.extras == [.practiceAdvice, .spotMistakes])
         for extra in AssistantExtra.allCases {
             #expect(!extra.title.isEmpty && extra.explanation.hasSuffix("."))
         }
