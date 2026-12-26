@@ -1,4 +1,4 @@
-/// One line of what the assistant asks `edit_song` to do (S9.2), as the tool's JSON gives it.
+/// One line of what the assistant asks `edit_song` to do (S9.2, S9.9), as the tool's JSON gives it.
 /// Its words are checked when it runs: some local models ignore the list of those allowed.
 struct AssistantCommand: Decodable, Equatable {
     var op: String
@@ -13,19 +13,42 @@ struct AssistantCommand: Decodable, Equatable {
     var fret: Int?
     var length: String?
     var mark: String?
+    /// "3/4", "Em7", "mf": what the command sets.
+    var value: Value?
+
+    /// A text, though models write a number where it looks like one.
+    struct Value: Decodable, Equatable {
+        var text: String
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            text =
+                if let number = try? container.decode(Double.self) {
+                    AssistantCommandRunner.number(number)
+                } else { try container.decode(String.self) }
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case op, beats, voice, string, fret, length, mark
+        case op, beats, voice, string, fret, length, mark, value
         case fromBar = "from_bar"
         case toBar = "to_bar"
     }
+
+    /// All there are, as the tool lists them.
+    static let names = [
+        "set_note", "remove_note", "hold_note", "set_length", "make_rest", "delete_beat",
+        "insert_rest", "ring_on", "add_mark", "remove_mark", "set_loudness", "set_finger",
+        "set_chord", "set_lyrics", "set_section", "set_tempo", "set_time_signature", "set_key",
+        "set_feel", "insert_bars", "delete_bars", "copy_bars", "set_capo", "set_tuning",
+    ]
 }
 
 /// Runs commands one after the other on a copy of the song, through the editor and so by its
 /// rules. What can't be done is refused with a reason, place by place, and the rest goes on.
 struct AssistantCommandRunner {
     /// How a command went, to be told to the assistant.
-    private struct Tally {
+    struct Tally {
         var done = 0
         var alreadySo = 0
         var refused: [String] = []
@@ -56,11 +79,11 @@ struct AssistantCommandRunner {
         private static let most = 12
     }
 
-    private(set) var editor: NoteEditor
+    var editor: NoteEditor
 
     init(song: Song, track: Int) { editor = NoteEditor(song: song, track: track) }
 
-    private var barCount: Int { editor.song.tracks[editor.track].measures.count }
+    var barCount: Int { editor.song.tracks[editor.track].measures.count }
 
     mutating func run(_ command: AssistantCommand) -> String {
         var tally = Tally()
@@ -72,14 +95,18 @@ struct AssistantCommandRunner {
     private mutating func run(
         _ command: AssistantCommand, _ tally: inout Tally
     ) throws(AssistantRefusal) {
-        let last = command.toBar ?? command.fromBar
-        for bar in [command.fromBar, last] where bar < 1 || bar > barCount {
-            throw AssistantRefusal("there is no bar \(bar): the song has bars 1 to \(barCount)")
+        if let setting = try AssistantSetting(command) {
+            let before = editor
+            do throws(AssistantRefusal) {
+                try run(setting, command, &tally)
+            } catch {
+                editor = before
+                throw error
+            }
+            if before.song == editor.song { tally.alreadySo += 1 } else { tally.done += 1 }
+            return
         }
-        guard last >= command.fromBar else {
-            throw AssistantRefusal("to_bar \(last) comes before from_bar \(command.fromBar)")
-        }
-        let bars = (command.fromBar - 1)...(last - 1)
+        let bars = try bars(of: command)
         let work = try Work(command)
         if case .ringOn = work.action {
             for bar in bars {
@@ -90,10 +117,25 @@ struct AssistantCommandRunner {
             }
             return
         }
+        if case .loudness(let loudness) = work.action, command.beats?.isEmpty != false {
+            return try set(loudness, work, inBars: bars, &tally)
+        }
         let places = Array(Set(command.beats ?? [])).sorted()
         guard !places.isEmpty else { throw AssistantRefusal("say which beats") }
         let wanted = try fitting(places, in: bars, &tally)
         for bar in bars { run(work, inBar: bar, at: wanted[bar] ?? [], &tally) }
+    }
+
+    /// The bars a command names, from 0.
+    func bars(of command: AssistantCommand) throws(AssistantRefusal) -> ClosedRange<Int> {
+        let last = command.toBar ?? command.fromBar
+        for bar in [command.fromBar, last] where bar < 1 || bar > barCount {
+            throw AssistantRefusal("there is no bar \(bar): the song has bars 1 to \(barCount)")
+        }
+        guard last >= command.fromBar else {
+            throw AssistantRefusal("to_bar \(last) comes before from_bar \(command.fromBar)")
+        }
+        return (command.fromBar - 1)...(last - 1)
     }
 
     /// The places each bar has. A bar in 2/4 has no beat 4, which is fine unless none has one.
@@ -102,8 +144,14 @@ struct AssistantCommandRunner {
     ) throws(AssistantRefusal) -> [Int: [Double]] {
         var result: [Int: [Double]] = [:]
         for place in places {
-            let has = bars.filter {
-                place >= 1 && place < Double(editor.song.timeSignature(ofBar: $0).numerator) + 1
+            let has = bars.filter { bar in
+                let end = Double(editor.song.timeSignature(ofBar: bar).numerator) + 1
+                // A bar that is too long, after a change of its time signature, has more.
+                return place >= 1
+                    && (place < end
+                        || [0, 1].contains {
+                            index(ofBeatAt: place, inBar: bar, voice: $0) != nil
+                        })
             }
             guard !has.isEmpty else {
                 let range =
@@ -233,9 +281,27 @@ struct AssistantCommandRunner {
     ) throws(AssistantRefusal) {
         switch work.action {
         case .hit(let hit, let isOn): try set(hit, isOn, work, inBar: bar, at: place)
-        case .mark(let mark, let isOn):
+        case .mark(let mark, let size):
             try editor.set(
-                mark, isOn, string: work.string, at: beat(for: work, inBar: bar, at: place))
+                mark, true, size: size, string: work.string,
+                at: beat(for: work, inBar: bar, at: place))
+        case .markOff(let mark):
+            try editor.set(
+                mark, false, string: work.string, at: beat(for: work, inBar: bar, at: place))
+        case .loudness(let loudness):
+            try set(loudness, work, inBar: bar, at: place)
+        case .finger(let finger):
+            try editor.set(
+                finger, string: work.string, at: beat(for: work, inBar: bar, at: place))
+        case .chord(let name):
+            let cursor =
+                start(of: work, inBar: bar, at: place).map { editor.cursor(at: $0, string: 1) }
+                ?? TabCursor(
+                    bar: bar, tick: tick(place, inBar: bar), string: 1, voice: work.voice ?? 1,
+                    beat: nil)
+            // Nothing to take away where nothing starts.
+            if name.isEmpty, cursor.beat == nil { return }
+            try check(editor.setChordName(name, at: cursor))
         case .hold(let string):
             try editor.hold(string, at: beat(for: work, inBar: bar, at: place))
         case .setNote(let string, let fret):
@@ -293,7 +359,7 @@ struct AssistantCommandRunner {
         return nil
     }
 
-    private func check(_ outcome: EditOutcome) throws(AssistantRefusal) {
+    func check(_ outcome: EditOutcome) throws(AssistantRefusal) {
         if !outcome.changed, let message = outcome.message { throw AssistantRefusal(message) }
     }
 
@@ -340,6 +406,47 @@ struct AssistantCommandRunner {
         guard editor.hits(at: cursor).contains(hit) != isOn else { return }
         try check(editor.toggleHit(hit, at: cursor))
     }
+
+    // MARK: Loudness
+
+    /// At a place: without a voice or a string, for all that both voices play there.
+    private mutating func set(
+        _ loudness: Loudness, _ work: Work, inBar bar: Int, at place: Double
+    ) throws(AssistantRefusal) {
+        let found = (work.voice.map { [$0] } ?? [0, 1]).compactMap { voice in
+            index(ofBeatAt: place, inBar: bar, voice: voice).map {
+                NoteEditor.BeatPlace(bar: bar, voice: voice, index: $0)
+            }
+        }
+        guard !found.isEmpty else { throw AssistantRefusal("no beat starts here") }
+        guard found.contains(where: { !editor.struckNotes(at: $0, string: work.string).isEmpty })
+        else {
+            let string = work.string.map { " on the \(WrittenBeat.name($0)) string" } ?? ""
+            throw AssistantRefusal("no note is played here\(string)")
+        }
+        for beat in found { editor.set(loudness, string: work.string, at: beat) }
+    }
+
+    /// Every note of whole bars. Rests are passed over, unless there is nothing else.
+    private mutating func set(
+        _ loudness: Loudness, _ work: Work, inBars bars: ClosedRange<Int>, _ tally: inout Tally
+    ) throws(AssistantRefusal) {
+        var hasNotes = false
+        for bar in bars {
+            for voice in work.voice.map({ [$0] }) ?? [0, 1] {
+                for index in editor.beats(inBar: bar, voice: voice).indices {
+                    let place = NoteEditor.BeatPlace(bar: bar, voice: voice, index: index)
+                    let notes = editor.struckNotes(at: place, string: work.string)
+                    guard !notes.isEmpty else { continue }
+                    hasNotes = true
+                    let before = editor.song
+                    editor.set(loudness, string: work.string, at: place)
+                    if before == editor.song { tally.alreadySo += 1 } else { tally.done += 1 }
+                }
+            }
+        }
+        guard hasNotes else { throw AssistantRefusal("there are no notes here") }
+    }
 }
 
 extension AssistantCommandRunner {
@@ -351,7 +458,12 @@ extension AssistantCommandRunner {
             case hold(string: Int)
             case setLength(WrittenBeat.Length)
             case makeRest, deleteBeat, insertRest, ringOn
-            case mark(Technique, Bool)
+            case mark(Technique, MarkSize?)
+            case markOff(Technique)
+            case loudness(Loudness)
+            /// nil takes both hands' fingers off.
+            case finger(Finger?)
+            case chord(String)
             case hit(GuitarHit, Bool)
 
             var movesBeats: Bool {
@@ -399,15 +511,23 @@ extension AssistantCommandRunner {
             case "add_mark", "remove_mark":
                 let isOn = command.op == "add_mark"
                 let name = try needed(command.mark, "mark")
-                action =
-                    if let hit = GuitarHit(rawValue: name) { .hit(hit, isOn) } else {
-                        .mark(try WrittenBeat.mark(name), isOn)
-                    }
+                if let hit = GuitarHit(rawValue: name) {
+                    action = .hit(hit, isOn)
+                } else {
+                    let mark = try WrittenBeat.mark(name)
+                    action =
+                        isOn ? .mark(mark, try MarkSize(for: mark, command)) : .markOff(mark)
+                }
+            case "set_loudness":
+                action = .loudness(try Loudness(try needed(command.value?.text, "value")))
+            case "set_finger":
+                let name = try needed(command.value?.text, "value").trimmed
+                action = .finger(name.isEmpty ? nil : try Finger(reading: name))
+            case "set_chord": action = .chord(try needed(command.value?.text, "value").trimmed)
             default:
                 throw AssistantRefusal(
-                    "there is no command \(command.op): use set_note, remove_note, hold_note, "
-                        + "set_length, make_rest, delete_beat, insert_rest, ring_on, add_mark or "
-                        + "remove_mark")
+                    "there is no command \(command.op): use "
+                        + AssistantCommand.names.joined(separator: ", "))
             }
         }
     }

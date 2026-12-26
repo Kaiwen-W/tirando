@@ -32,7 +32,7 @@ extension NoteEditor {
     /// Puts a mark on a beat or one of its notes, or takes it off. Without a string it is for the
     /// one note there, or when taken off for every note that has it.
     mutating func set(
-        _ mark: Technique, _ isOn: Bool, string: Int?, at place: BeatPlace
+        _ mark: Technique, _ isOn: Bool, size: MarkSize? = nil, string: Int?, at place: BeatPlace
     ) throws(AssistantRefusal) {
         let beat = beats(inBar: place.bar, voice: place.voice)[place.index]
         if beat.status == 2 || beat.notes.isEmpty {
@@ -43,14 +43,14 @@ extension NoteEditor {
             throw AssistantRefusal("there is no note on the \(WrittenBeat.name(string)) string")
         }
         if isOn {
-            try add(mark, string: string, to: beat, at: place)
+            try add(mark, size, string: string, to: beat, at: place)
         } else {
             remove(mark, string: string, from: beat, at: place)
         }
     }
 
     private mutating func add(
-        _ mark: Technique, string: Int?, to beat: Beat, at place: BeatPlace
+        _ mark: Technique, _ size: MarkSize?, string: Int?, to beat: Beat, at place: BeatPlace
     ) throws(AssistantRefusal) {
         let note: Note
         if WrittenBeat.isForWholeBeat(mark) {
@@ -67,11 +67,12 @@ extension NoteEditor {
         }
         let cursor = cursor(at: place, string: note.string)
         let has = techniques(at: cursor)?.on ?? []
+        if let size { return try add(mark, size, at: cursor, has: has) }
         guard !has.contains(mark) else { return }
         if mark == .tie { return try hold(note.string, at: place) }
         guard !WrittenBeat.sizedMarks.contains(mark) || WrittenBeat.isOtherBend(mark, than: has)
         else {
-            throw AssistantRefusal("\(mark) needs a size or a fret, which this can't give")
+            throw AssistantRefusal("\(mark) needs a size or a fret: \(MarkSize.help(for: mark))")
         }
         // The editor would make it a played note again.
         if note.value?.isDead == true, [.vibrato, .wideVibrato, .naturalHarmonic].contains(mark) {
@@ -105,6 +106,80 @@ extension NoteEditor {
         var all = beats(inBar: place.bar, voice: place.voice)
         all[place.index] = changed
         store(all, inBar: place.bar, voice: place.voice)
+    }
+
+    /// A bend, grace note or harmonic with its size: a new one, or another size for one there is.
+    private mutating func add(
+        _ mark: Technique, _ size: MarkSize, at cursor: TabCursor, has: Set<Technique>
+    ) throws(AssistantRefusal) {
+        var outcome: EditOutcome
+        switch size {
+        case .bend(let quarterTones):
+            // The editor makes one kind into the other first; it keeps its size until then.
+            if !has.contains(mark) {
+                outcome = toggle(mark, at: cursor)
+                if !outcome.changed, let message = outcome.message {
+                    throw AssistantRefusal(message)
+                }
+            }
+            guard techniques(at: cursor)?.bendQuarterTones != quarterTones else { return }
+            outcome = setBend(quarterTones: quarterTones, at: cursor)
+        case .fretsAbove(let frets):
+            outcome = setHarmonic(mark, fretsAbove: frets, at: cursor)
+        case .grace(let fret, let join): outcome = setGrace(fret: fret, join: join, at: cursor)
+        }
+        if !outcome.changed, let message = outcome.message { throw AssistantRefusal(message) }
+    }
+
+    // MARK: Fingers and loudness
+
+    /// Marks a note with a finger, in place of another of that hand; nil takes both hands' off.
+    mutating func set(
+        _ finger: Finger?, string: Int?, at place: BeatPlace
+    ) throws(AssistantRefusal) {
+        let beat = beats(inBar: place.bar, voice: place.voice)[place.index]
+        let notes = beat.status == 2 ? [] : beat.notes
+        let chosen = notes.filter { note in string.map { note.string == $0 } ?? note.isStruck }
+        guard !chosen.isEmpty else {
+            if finger == nil { return }
+            throw AssistantRefusal(
+                string.map { "there is no note on the \(WrittenBeat.name($0)) string" }
+                    ?? "no note is played here")
+        }
+        guard finger == nil || chosen.count == 1 else {
+            throw AssistantRefusal("there are \(chosen.count) notes: say which string")
+        }
+        for note in chosen {
+            let cursor = cursor(at: place, string: note.string)
+            let has = techniques(at: cursor)?.fingers ?? [:]
+            let changes = finger.map { has[$0.hand] == $0 ? [] : [$0] } ?? Array(has.values)
+            for finger in changes {
+                let outcome = toggleFinger(finger, at: cursor)
+                if !outcome.changed, let message = outcome.message {
+                    throw AssistantRefusal(message)
+                }
+            }
+        }
+    }
+
+    /// The notes that are plucked on a beat; those held on are as loud as where they start.
+    func struckNotes(at place: BeatPlace, string: Int?) -> [Note] {
+        beats(inBar: place.bar, voice: place.voice)[place.index].struckNotes
+            .filter { string == nil || $0.string == string }
+    }
+
+    mutating func set(_ loudness: Loudness, string: Int?, at place: BeatPlace) {
+        for note in struckNotes(at: place, string: string) {
+            let steps =
+                switch loudness {
+                case .level(let level): Int(level.rawValue) - Int(note.level.rawValue)
+                case .steps(let steps): steps
+                }
+            var cursor = cursor(at: place, string: note.string)
+            cursor.beat = place.index
+            let only = TabSelection(anchor: cursor, head: cursor, stringAnchor: note.string)
+            if steps != 0 { _ = changeLoudness(by: steps, at: cursor, in: only) }
+        }
     }
 
     // MARK: Holding

@@ -73,6 +73,8 @@ enum OpenAIFormat {
         ]
         if service.isLocal {
             for case .start(let text) in messages { body["instructions"] = text }
+            // Little left to chance: with more, Qwen4 made more mistakes.
+            body["temperature"] = 0.1
         } else {
             // OpenAI keeps no copy to go on from, so its thinking comes along, encrypted.
             body["store"] = false

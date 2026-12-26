@@ -15,8 +15,9 @@ enum AssistantPrompt {
             + (isLocal ? "\n\n" + reminders : "")
     }
 
-    /// For the models on this Mac, which are weaker: what Qwen4 got wrong in S9.4 and S9.6. After the song,
-    /// close to the question, as it is then followed best.
+    /// For the models on this Mac, which are weaker: what Qwen4 got wrong in S9.4, S9.6 and
+    /// S9.9. After the song, close to the question, as it is then followed best. It copies what
+    /// it is shown, so commands are written out, and what it should leave alone isn't named.
     private static let reminders = """
         Before you change the song
         - Make the change by calling a tool, one call at a time. Never write the call or the new \
@@ -36,8 +37,12 @@ enum AssistantPrompt {
         - In rewrite_bars the lengths of a voice must add up to the bar: in 4/4, to 1/1.
         - For the same change in many bars, give one command with from_bar and to_bar, not one for \
         each bar.
-        - When notes should ring on or ring longer, use ring_on. The letRing mark is only for when \
-        the player asks for let ring marks.
+        - When notes should ring on, ring longer, last longer, sustain or be held longer, call \
+        edit_song with this one command, for the player's bars: {"op": "ring_on", "from_bar": 5, \
+        "to_bar": 8, "voice": "thumb"}. The bass is the thumb. It works out by itself how long \
+        each note can ring, so it needs no beats. Marks don't make a note longer.
+        - For thumps on beats 2 and 4: {"op": "add_mark", "from_bar": 5, "to_bar": 8, "beats": \
+        [2, 4], "mark": "thump"}.
         - After NOTHING CHANGED or REFUSED your change has not been made. Make a different call. \
         Only say you changed something if the tool sent back the changed bars.
 
@@ -67,6 +72,9 @@ enum AssistantPrompt {
         on.
         - { } holds marks for the whole beat: letRing, palmMute, brushDown, brushUp, thump, \
         knock, golpe, nailSnare, chord names, and text.
+        - Under a bar "signs:" gives what starts or stands there (tempo 90, feel swungQuavers, \
+        segno, doubleBar …) and "words:" the lyrics, one word for each note the melody plays: "_" \
+        for none, "ten- der" for a split one. Loudness, fingers and the size of bends aren't shown.
 
         Making notes ring on
         - Holding it with [tie] on each following beat of its voice makes the note last exactly \
@@ -97,7 +105,9 @@ enum AssistantPrompt {
 
         Which tool
         - edit_song for the same change in many places, thumps and other marks, notes ringing on, \
-        and small changes. rewrite_bars when the music of a bar is written anew.
+        and small changes, and for everything that isn't in the voices: loudness, fingers, words, \
+        whole bars, tempo, keys, repeats, capo and tuning. rewrite_bars when the music of a bar is \
+        written anew.
         """
 
     static let tools = [
@@ -116,8 +126,24 @@ enum AssistantPrompt {
                 the bar ends or the hand can't reach; beats is ignored), add_mark and remove_mark \
                 (mark: thump, knock, golpe, nailSnare, letRing, palmMute, brushDown, vibrato, \
                 hammer, legatoSlide …; string for marks of one note). A thump needs no voice or \
-                string, and a held note is split for it when needed. Sends back what was refused \
-                and the changed bars.
+                string, and a held note is split for it when needed. The other ops put what they \
+                set in value (null for the ops above). Marks with a size: bend, bendRelease \
+                (value in tones: 1/4, 1/2, 1, 1 1/2 …), grace (fret; value plain, slide or \
+                hammer), artificialHarmonic, tappedHarmonic (value 12, 7 or 5 frets above). \
+                set_loudness (ppp to fff, or +1, -1 for a step; beats [] for every note), \
+                set_finger (1-4 or T of the fretting hand, p i m a of the picking hand; string), \
+                set_chord (its name). For bars, with beats []: set_section (its name), set_lyrics \
+                (the bars' words, written as after "words:"), set_tempo (bpm), set_time_signature \
+                (3/4), set_key (of the shapes: Em), set_feel (straight, swungQuavers, \
+                swungSemiquavers); these last four hold through to_bar, or with to_bar null until \
+                the next change. "" takes a finger, chord, section, tempo or words away. \
+                insert_bars (how many, before from_bar), delete_bars, copy_bars (the bar to put \
+                the copy before); the number after the last bar means the end, and later commands \
+                use the new bar numbers. add_mark and remove_mark also do the signs of bars, beats \
+                []: repeatStart, repeatEnd (value: times played), ending (value: 1, 2 …), \
+                doubleBar, segno, coda, toCoda, fine, daCapo, dalSegnoAlCoda … set_capo (fret, 0 \
+                for none) and set_tuning (Drop D, or D A D G A D from low to high) are for the \
+                whole song. Sends back what was refused and the changed bars.
                 """,
             parameters: #"""
                 {
@@ -141,7 +167,8 @@ enum AssistantPrompt {
                           "string",
                           "fret",
                           "length",
-                          "mark"
+                          "mark",
+                          "value"
                         ],
                         "properties": {
                           "op": {
@@ -156,7 +183,21 @@ enum AssistantPrompt {
                               "insert_rest",
                               "ring_on",
                               "add_mark",
-                              "remove_mark"
+                              "remove_mark",
+                              "set_loudness",
+                              "set_finger",
+                              "set_chord",
+                              "set_lyrics",
+                              "set_section",
+                              "set_tempo",
+                              "set_time_signature",
+                              "set_key",
+                              "set_feel",
+                              "insert_bars",
+                              "delete_bars",
+                              "copy_bars",
+                              "set_capo",
+                              "set_tuning"
                             ]
                           },
                           "from_bar": {
@@ -213,6 +254,12 @@ enum AssistantPrompt {
                             ]
                           },
                           "mark": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "value": {
                             "type": [
                               "string",
                               "null"

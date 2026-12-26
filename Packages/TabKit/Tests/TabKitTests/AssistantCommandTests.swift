@@ -7,24 +7,24 @@ import Testing
 @Suite struct AssistantCommandTests {
     // MARK: Songs to work on
 
-    private static let softSpot = "gp5-examples/soft-spot.gp5"
-    private static let noPunctuation = "gp5-examples/no-punctuation.gp5"
+    static let softSpot = "gp5-examples/soft-spot.gp5"
+    static let noPunctuation = "gp5-examples/no-punctuation.gp5"
 
-    private func load(_ path: String) throws -> Song { try GP5.read(Array(RepoFiles.data(path))) }
+    func load(_ path: String) throws -> Song { try GP5.read(Array(RepoFiles.data(path))) }
 
-    private func note(_ string: Int, _ fret: Int8, kind: UInt8 = 1) -> Note {
+    func note(_ string: Int, _ fret: Int8, kind: UInt8 = 1) -> Note {
         Note(string: string, value: NoteValue(kind: kind, fret: fret), dynamic: 5)
     }
 
     /// Duration as stored: -2 semibreve, -1 minim, 0 crotchet, 1 quaver.
-    private func beat(_ duration: Int8, _ notes: Note...) -> Beat {
+    func beat(_ duration: Int8, _ notes: Note...) -> Beat {
         Beat(status: notes.isEmpty ? 2 : nil, duration: duration, notes: notes)
     }
 
-    private func melody(_ frets: Int8...) -> [Beat] { frets.map { beat(0, note(1, $0)) } }
+    func melody(_ frets: Int8...) -> [Beat] { frets.map { beat(0, note(1, $0)) } }
 
     /// 4/4 bars, each given as (melody, thumb).
-    private func song(_ bars: [([Beat], [Beat])], words: String = "") -> Song {
+    func song(_ bars: [([Beat], [Beat])], words: String = "") -> Song {
         var song = Song.blank()
         let header = song.measureHeaders[0]
         song.measureHeaders = bars.indices.map { bar in
@@ -44,12 +44,12 @@ import Testing
         return song
     }
 
-    private func beats(_ song: Song, bar: Int = 1, voice: Int = 0) -> [Beat] {
+    func beats(_ song: Song, bar: Int = 1, voice: Int = 0) -> [Beat] {
         song.tracks[0].measures[bar - 1].voices[voice].beats
     }
 
     /// "melody: @1 1/4 e0=E4; …" without the places and pitches.
-    private func text(_ song: Song, bar: Int = 1, voice: Int = 0) -> String {
+    func text(_ song: Song, bar: Int = 1, voice: Int = 0) -> String {
         let name = voice == 0 ? "  melody: " : "  thumb: "
         let lines = SongText.bars(bar...bar, of: song, track: 0).split(separator: "\n")
         let line = lines.first { $0.hasPrefix(name) }.map { String($0.dropFirst(name.count)) } ?? ""
@@ -59,29 +59,29 @@ import Testing
     // MARK: Calls
 
     /// One command; what isn't given is null, as the models send it.
-    private func command(
+    func command(
         _ op: String, _ from: Int = 1, _ to: Int? = nil, beats: [Double] = [],
         voice: String? = nil, string: String? = nil, fret: Int? = nil, length: String? = nil,
-        mark: String? = nil
+        mark: String? = nil, value: String? = nil
     ) -> String {
         func quoted(_ text: String?) -> String { text.map { "\"\($0)\"" } ?? "null" }
         return """
             {"op": "\(op)", "from_bar": \(from), "to_bar": \(to.map(String.init) ?? "null"), \
             "beats": \(beats), "voice": \(quoted(voice)), "string": \(quoted(string)), \
             "fret": \(fret.map(String.init) ?? "null"), "length": \(quoted(length)), \
-            "mark": \(quoted(mark))}
+            "mark": \(quoted(mark)), "value": \(quoted(value))}
             """
     }
 
-    private func edit(_ song: Song, _ commands: String...) -> AssistantTools.Answer {
+    func edit(_ song: Song, _ commands: String...) -> AssistantTools.Answer {
         AssistantTools.run(
             "edit_song", arguments: "{\"commands\": [\(commands.joined(separator: ","))]}",
             on: song, track: 0)
     }
 
-    private let nothing = "NOTHING CHANGED: the song is exactly as it was before this call."
+    let nothing = "NOTHING CHANGED: the song is exactly as it was before this call."
 
-    private func isGood(_ after: Song, from before: Song) -> Bool {
+    func isGood(_ after: Song, from before: Song) -> Bool {
         AssistantTools.problem(with: after, madeFrom: before, track: 0) == nil
     }
 
@@ -250,7 +250,7 @@ import Testing
 
     // MARK: Marks
 
-    private var plain: Song {
+    var plain: Song {
         song([
             (melody(3, 5, 7, 8), [beat(-1, note(5, 3), note(6, 3)), beat(-1, note(6, 0))]),
             (melody(3, 2, 0, 0), []),

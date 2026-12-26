@@ -231,6 +231,7 @@ import Testing
         ("1/8t3 e0; 1/8t3 e2; 1/4 e3; 1/2 e5", "⅓ beat missing"),
         ("1/4 e0[tie]; 1/4 e2; 1/4 e3; 1/4 e5", "just before"),
         ("1/4 e0; 1/4 rest; 1/4 e0[tie]; 1/4 e5", "just before"),
+        ("1/4 e0; 1/4 rest; 1/4 e3[tie]; 1/4 e5", "e3[tie] can't be held"),
         ("1/4 e0; 1/4 e2; 1/4 e3[tie]; 1/4 e5", "fret 2"),
         ("1/4 ex; 1/4 e0[tie]; 1/4 e3; 1/4 e5", "dead"),
         ("1/4 e0 e3; 1/4 e2; 1/4 e3; 1/4 e5", "two notes on the e string"),

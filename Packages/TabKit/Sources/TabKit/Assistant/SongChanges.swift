@@ -144,6 +144,7 @@ public struct SongChanges: Equatable, Sendable {
             }
             if !isStoredTheSame || !noteChanges.isEmpty || !beatChanges.isEmpty
                 || changedBars.contains(to)
+                || SongDirection.at(from, in: before) != SongDirection.at(to, in: after)
             {
                 bars.append(pair)
             }

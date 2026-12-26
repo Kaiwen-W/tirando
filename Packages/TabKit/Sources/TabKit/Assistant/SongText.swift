@@ -30,10 +30,13 @@ public enum SongText {
         let track = song.tracks[index]
         let frets = track.resolvedFrets()
         let staff = StaffNotes(song: song, track: index)
+        let words = words(of: song, track: index)
         var lines: [String] = []
         for bar in track.measures.indices
         where numbers.contains(bar + 1) && song.measureHeaders.indices.contains(bar) {
             lines.append(title(ofBar: bar, in: song, keys: staff.keys))
+            let signs = signs(ofBar: bar, in: song)
+            if !signs.isEmpty { lines.append("  signs: " + signs.joined(separator: ", ")) }
             for (voice, stored) in track.measures[bar].voices.enumerated() {
                 let staffBeats = staff.bars[bar].filter { $0.voice == voice }
                 var beats: [String] = []
@@ -54,6 +57,7 @@ public enum SongText {
                     lines.append("  \(BarText.voices[voice]): " + beats.joined(separator: "; "))
                 }
             }
+            if let words = words[bar] { lines.append("  words: " + words) }
         }
         return lines.joined(separator: "\n")
     }
@@ -77,6 +81,41 @@ public enum SongText {
             parts.append("key \(plain(name))")
         }
         return parts.joined(separator: " ")
+    }
+
+    /// What else changes or stands at a bar, by the names the commands use (S9.9). On a line of its
+    /// own, and only where there is something.
+    private static func signs(ofBar bar: Int, in song: Song) -> [String] {
+        let header = song.measureHeaders[bar]
+        var signs: [String] = []
+        if bar > 0, !song.tempoChanges(atStartOf: bar).isEmpty {
+            signs.append("tempo \(song.tempo(atStartOf: bar))")
+        }
+        // One that comes later in the bar is what the next bar starts from.
+        let end = song.tempo(before: bar + 1)
+        if end != song.tempo(atStartOf: bar) { signs.append("tempo \(end) later in the bar") }
+        let feel = song.feel(ofBar: bar)
+        if feel != (bar == 0 ? .straight : song.feel(ofBar: bar - 1)) {
+            signs.append("feel \(feel)")
+        }
+        signs += SongDirection.at(bar, in: song).map { "\($0)" }
+        if header.hasDoubleBar { signs.append("doubleBar") }
+        return signs
+    }
+
+    /// By bar: one word for each melody note, "_" for a note without one, "ten-" for one that goes
+    /// on under the next. Only bars that have any.
+    private static func words(of song: Song, track: Int) -> [Int: String] {
+        let words = Dictionary(
+            song.lyricWords(track: track).map { ($0.note, $0) }, uniquingKeysWith: { $1 })
+        guard !words.isEmpty else { return [:] }
+        let notes = Dictionary(grouping: song.lyricNotes(track: track), by: \.bar)
+        return notes.compactMapValues { notes in
+            guard notes.contains(where: { words[$0] != nil }) else { return nil }
+            return notes.map { note in
+                words[note].map { $0.text + ($0.isJoined ? "-" : "") } ?? "_"
+            }.joined(separator: " ")
+        }
     }
 
     private static func oneLine(_ text: String) -> String {

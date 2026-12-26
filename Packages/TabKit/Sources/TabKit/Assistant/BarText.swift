@@ -431,11 +431,12 @@ private struct BarRewriter {
                 continue
             }
             // One the file had without its note may stay.
-            if let problem = held.problem, was?.problem == nil {
-                throw AssistantRefusal("\(place): \(note.written) can't be held: \(problem)")
-            }
             let written = beats.first { $0.place == held.key.place }?.beat.notes
                 .first { $0.string == held.key.string }
+            if let problem = held.problem, was?.problem == nil {
+                throw AssistantRefusal(
+                    "\(place): \((written ?? note).written) can't be held: \(problem)")
+            }
             if let written, written.fret != held.fret {
                 throw AssistantRefusal(
                     "\(place): \(written.written) holds the note before it, which is at "
@@ -510,7 +511,7 @@ private struct BarRewriter {
                 else {
                     throw AssistantRefusal(
                         "a new \(mark) can't be written here, because the text doesn't give its "
-                            + "size or fret")
+                            + "size or fret: write the bar without it, then use add_mark")
                 }
                 try add(mark, string: note.string, to: note.name)
             }

@@ -87,7 +87,9 @@ Both real songs were used. Each edit figure is 18 runs: thumps, simplify and rin
 | `WrittenBeat.swift` | Everything that text says about one beat: writes it and reads it. |
 | `BarText.swift` | Reads that text back into bars. Merges with the old beats at the same place, so data the text doesn't show is kept. |
 | `AssistantCommand.swift` | The commands, run through `NoteEditor` on a copy. Marks are **set** or **removed**, never toggled (the editor's own methods toggle). |
-| `AssistantTools.swift` | `edit_song` and `rewrite_bars`: the model's JSON in, a changed copy and a short answer out. Also says why an edited copy can't be offered (a bar that isn't full, something else changed, can't be saved). |
+| `AssistantValues.swift` | Reads the `value` of a command: loudness, finger, size of a bend, harmonic or grace note, key, tuning. |
+| `AssistantSettings.swift` | The commands for whole bars and the song: sections, tempo, signatures, feel, repeats and signs, insert, delete and copy bars, capo, tuning, lyrics. |
+| `AssistantTools.swift` | `edit_song` and `rewrite_bars`: the model's JSON in, a changed copy and a short answer out. Also says why an edited copy can't be offered: a bar that isn't full, it can't be saved, or something changed that no command reaches (title, author, another track's notes). Of other tracks only whole bars may come and go. |
 | `AssistantEditing.swift` | Marks set and removed; notes held on or cut in two without a change to how they sound. |
 | `RingOn.swift` | Holds each bass note until its string is played again, the chord changes, the bar ends, or the hand would stretch over more than 4 frets. |
 | `SongFacts.swift` | Key of the shapes, sounding key, each stored chord's role in the key, bass line. |
@@ -158,7 +160,7 @@ Bars are matched as a diff matches lines, so one inserted bar is one change, not
 | No credit (429, `insufficient_quota`) | "Your OpenAI account has no credit left." |
 | Too many requests, or server trouble | Two quiet retries, then "OpenAI is busy. Try again in a minute." |
 | Local server not running | "LM Studio isn't answering. Open it and start its server." |
-| Local model's context too small | "This song needs about 37,000 tokens of context. Set it higher in LM Studio." |
+| Local model's context too small | "This song needs about 39,000 tokens of context. Set it higher in LM Studio." |
 | Answer cut off, 10 rounds reached, or Stop | The unfinished edit is dropped, and the chat says so. |
 | Tool call that can't be read, an unknown command, or a bar that isn't there | The AI gets the reason and tries again. |
 | The song was edited after the comparison was made | Keep is greyed out: "The song has changed since. Ask again." |
@@ -263,9 +265,9 @@ Uses the look chosen in S9.7. Covers R5, R6.
 
 ### S9.9 The rest of the editor (engine)
 Completes R3, using the existing methods in `TabKit/Editing/`. Adds commands for loudness, fingers, bends, harmonics, grace notes, chord names, section names, tempo, time and key signatures, feel, repeats, endings and directions, double bars, insert, delete and copy bars, capo and tuning, and lyrics.
-- [ ] A test lists every public edit in `TabKit/Editing/` and fails if one has neither a command nor a written reason.
-- [ ] Each new command appears in `SongChanges`, is one undo step, and survives saving and reopening.
-- [ ] Live: the 18 edits still pass as in S9.4, so the longer list hasn't confused the models.
+- [x] A test lists every public edit in `TabKit/Editing/` and fails if one has neither a command nor a written reason.
+- [x] Each new command appears in `SongChanges`, is one undo step, and survives saving and reopening.
+- [x] Live: the 18 edits still pass as in S9.4 (Sol 18 of 18; Qwen4 18 and 17 after its reminders were changed), so the longer list hasn't confused the models.
 - Tests first: `AssistantCommandTests`, `SongChangesTests`
 - Prove: `scripts/test.sh AssistantCommandTests` · `scripts/writer-check.sh` · `scripts/ai-check.py --limit 1.00`
 
@@ -278,7 +280,7 @@ The mockups show how all six extras are offered. Covers R8a, R8b, R16.
 - Prove: `scripts/test.sh AssistantCommandTests` · `scripts/test-app.sh` · `scripts/ai-check.py --only chords,fingering --limit 1.00`; the user plays the fingering
 
 ### S9.11 Simplify, practice advice, spot mistakes (UI)
-Uses the look chosen in S9.10. Covers R8c, R8d, R8e.
+Uses the look chosen in S9.10. Covers R8c, R8d, R8e. For Simplify with a local model, try giving the melody's notes on the counts, worked out by the app: in S9.9's trials this kept the whole tune and bass in 19 of 24 bars Qwen4 hadn't been tuned on, but it can't go with every question (it broke ringing on).
 - [ ] Simplify: fewer notes, no wider stretch counting held notes, and each beat's tune note and each half bar's bass note kept: Sol 6 of 6, Qwen4 ≥ 4 of 6 (the spike's results).
 - [ ] Practice advice names real bars. Clicking one goes there.
 - [ ] Spot mistakes: in copies of both songs with 5 planted mistakes each, Sol finds ≥ 4 in each and reports ≤ 3 that aren't mistakes. It only reports; fixing is a separate edit.

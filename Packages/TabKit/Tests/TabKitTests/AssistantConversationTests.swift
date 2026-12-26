@@ -190,6 +190,7 @@ import Testing
         #expect(body["model"] as? String == "a-model")
         #expect(body["store"] as? Bool == false)
         #expect((body["reasoning"] as? [String: String]) == ["effort": "medium"])
+        #expect(body["temperature"] == nil)
         #expect((body["tools"] as? [[String: Any]])?.count == 2)
         #expect(
             await saved.lastMessages == [
@@ -263,6 +264,8 @@ import Testing
         let body = try #require(parse(await saved.sent).last)
         #expect((body["instructions"] as? String)?.contains("The song") == true)
         #expect((body["reasoning"] as? [String: String]) == ["effort": "none"])
+        // Little left to chance: it made fewer mistakes (S9.9).
+        #expect(body["temperature"] as? Double == 0.1)
         #expect(await saved.sent.last?.contains("encrypted_content") == false)
         // Weak at naming chords by itself.
         for bar in song.tracks[0].measures.indices {
@@ -318,6 +321,18 @@ import Testing
         #expect(reminders.contains("\n\nWhen the player asks a question\n- Answer it in words"))
         for word in ["Simplifying", "ring_on", "to_bar", "NOTHING CHANGED"] {
             #expect(reminders.contains(word), "\(word)")
+        }
+        // It copies what it is shown: commands as they stand, for "ring longer" too (S9.9). Naming
+        // letRing, or the commands of S9.9, made it use them.
+        #expect(
+            reminders.contains(
+                #"{"op": "ring_on", "from_bar": 5, "to_bar": 8, "voice": "thumb"}"#))
+        #expect(
+            reminders.contains(
+                #"{"op": "add_mark", "from_bar": 5, "to_bar": 8, "beats": [2, 4], "mark": "thump"}"#
+            ))
+        for word in ["letRing", "set_loudness", "set_finger"] {
+            #expect(!reminders.contains(word), "\(word)")
         }
     }
 
@@ -521,11 +536,11 @@ import Testing
             ),
             (
                 local, failure(400, "", tooSmall),
-                "This song needs about 37,000 tokens of context. Set it higher in LM Studio."
+                "This song needs about 39,000 tokens of context. Set it higher in LM Studio."
             ),
             (
                 local, .json(#"{"error": "\#(tooSmall)"}"#, status: 400),
-                "This song needs about 37,000 tokens of context. Set it higher in LM Studio."
+                "This song needs about 39,000 tokens of context. Set it higher in LM Studio."
             ),
             (local, .failure(.timedOut), "LM Studio took too long to answer."),
         ]
@@ -789,5 +804,28 @@ import Testing
         let package = String(
             decoding: try RepoFiles.data("Packages/TabKit/Package.swift"), as: UTF8.self)
         #expect(!package.contains(".package("))
+    }
+
+    // MARK: Bars and settings (S9.9)
+
+    /// Changes outside the track's notes are offered like any other, and undone by Discard.
+    @Test func barsAndSettingsCanBeProposed() async throws {
+        let song = try softSpot()
+        let commands = [
+            #"{"op": "copy_bars", "from_bar": 1, "to_bar": 8, "value": "9"}"#,
+            #"{"op": "set_section", "from_bar": 9, "value": "Intro again"}"#,
+            #"{"op": "set_tempo", "from_bar": 9, "to_bar": 16, "value": "96"}"#,
+            #"{"op": "set_capo", "from_bar": 1, "value": "2"}"#,
+        ].joined(separator: ", ")
+        let saved = SavedAnswers([edits(commands), says("The intro comes twice."), says("Yes.")])
+        let talk = conversation(saved)
+        let reply = try await talk.ask("Play the intro twice", about: .wholeSong, song: song)
+        let proposal = try #require(reply.proposal)
+        #expect(proposal.after.measureHeaders.count == 97)
+        #expect(proposal.changes.words.contains("Bars 9–16 added"), "\(proposal.changes.words)")
+        #expect(proposal.changes.words.contains("Capo: 4 → 2"))
+        await talk.decide(.kept)
+        let next = try await talk.ask("Is it longer?", about: .wholeSong, song: proposal.after)
+        #expect(next.said == "Yes." && next.proposal == nil)
     }
 }

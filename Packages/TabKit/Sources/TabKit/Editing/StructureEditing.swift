@@ -10,7 +10,6 @@ extension NoteEditor {
         let header = song.measureHeaders[bar]
         let signature = song.timeSignature(ofBar: bar)
         let key = song.key(ofBar: bar)
-        let number = bar + 1
         return BarSettings(
             bar: bar, barCount: song.measureHeaders.count,
             trackCount: song.tracks.count,
@@ -25,10 +24,7 @@ extension NoteEditor {
             feelChangesHere: bar > 0 && song.feel(ofBar: bar) != song.feel(ofBar: bar - 1),
             repeatStarts: header.isRepeatOpen, repeatTimes: header.repeatClose.map(Int.init),
             endings: Set((1...8).filter { (header.repeatAlternative ?? 0) & (1 << ($0 - 1)) != 0 }),
-            directions: SongDirection.allCases.filter {
-                song.header.directions.indices.contains($0.rawValue)
-                    && Int(song.header.directions[$0.rawValue]) == number
-            },
+            directions: SongDirection.at(bar, in: song),
             hasDoubleBar: header.hasDoubleBar)
     }
 
@@ -474,18 +470,18 @@ extension Song {
     }
 
     /// The beats at a bar's very start that change the tempo (each track can store one).
-    fileprivate func tempoChanges(atStartOf bar: Int) -> [BeatPlace] {
+    func tempoChanges(atStartOf bar: Int) -> [BeatPlace] {
         firstBeats(ofBar: bar).filter { (self[$0].mixTableChange?.tempo ?? -1) >= 0 }
     }
 
     /// The tempo a bar starts at.
-    fileprivate func tempo(atStartOf bar: Int) -> Int32 {
+    func tempo(atStartOf bar: Int) -> Int32 {
         tempoChanges(atStartOf: bar).first.flatMap { self[$0].mixTableChange?.tempo }
             ?? tempo(before: bar)
     }
 
     /// The tempo reached at the end of the bar before.
-    fileprivate func tempo(before bar: Int) -> Int32 {
+    func tempo(before bar: Int) -> Int32 {
         for index in stride(from: bar - 1, through: 0, by: -1) {
             var latest: (tick: Int, tempo: Int32)?
             for track in tracks where track.measures.indices.contains(index) {

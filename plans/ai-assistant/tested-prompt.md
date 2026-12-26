@@ -5,8 +5,8 @@ What the spike sent on 2026-12-24, word for word. It scored 18 of 18 with GPT-6.
 Differences the plan asks for (not tested together with edits yet):
 - Pitches as **shapes** (as if there were no capo), not as they sound. Change the `"=B3"` line to match.
 - A **Facts** block between the rules and the song (example below).
-- The commands added in S9.9.
-- Built in S9.4: local models also get reminders after the song (`AssistantPrompt.reminders`). Qwen4 passed 13 of 18 edits without them and 14 with them; OpenAI's prompt doesn't have them.
+- Built in S9.9: 14 more commands in `edit_song`, with one new field, `value` (a text or a number); two more lines under a bar, only when there is something to say, `signs:` (tempo, feel, segno, double bar and so on) and `words:` (lyrics); and rules for which command to use. The wording is in `AssistantPrompt.swift`.
+- Built in S9.4: local models also get reminders after the song (`AssistantPrompt.reminders`). Qwen4 passed 13 of 18 edits without them and 14 with them. Rewritten in S9.9 with whole commands to copy, and `temperature` 0.1 for local models: 18 and 17 of 18; OpenAI's prompt doesn't have them.
 - One prompt for questions and edits. The spike asked its questions without the tools, and its edits without the paragraph about chords.
 
 ## Rules (start of the first message; the song's text follows under "The song")

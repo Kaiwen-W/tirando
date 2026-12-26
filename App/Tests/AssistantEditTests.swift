@@ -231,6 +231,43 @@ import Testing
         #expect(one.score.song == after)
     }
 
+    /// Bars, tempo, capo and tuning too (S9.9): the rest of the window follows, and one ⌘Z takes
+    /// all of it back.
+    @Test func barsAndSettingsComeInAsOneStepToo() async throws {
+        let one = try AssistantWindow([
+            Answers.edits(
+                #"{"op": "copy_bars", "from_bar": 1, "to_bar": 4, "value": 5}"#,
+                #"{"op": "delete_bars", "from_bar": 85, "to_bar": 93}"#,
+                #"{"op": "set_tempo", "from_bar": 1, "value": 90}"#,
+                #"{"op": "set_capo", "from_bar": 1, "value": 2}"#,
+                #"{"op": "set_tuning", "from_bar": 1, "value": "Drop D"}"#),
+            Answers.says("Done."),
+        ])
+        defer { one.tidy() }
+        let song = one.score.song
+        let sidebar = one.controller.sidebar
+        // The cursor is on a bar that goes.
+        one.controller.focusTab()
+        one.press("cmd+down")
+        #expect(one.score.cursor.bar == 88)
+        let (summary, tempo) = (sidebar.summary.stringValue, one.score.tempoLabel.stringValue)
+        #expect(summary.hasPrefix("89 bars"))
+        await one.ask("Shorter, slower, and in drop D")
+        #expect(one.comparison.isOpen && one.score.song == song)
+
+        one.comparison.keepButton.performClick(nil)
+        #expect(one.score.song.measureHeaders.count == 84)
+        #expect(sidebar.summary.stringValue.hasPrefix("84 bars"))
+        #expect(one.score.tempoLabel.stringValue.hasPrefix("♩ = 90"))
+        #expect(sidebar.trackDetail.stringValue.contains("D A D G B E · capo 2"))
+        #expect((0..<84).contains(one.score.cursor.bar))
+
+        one.score.undoEdit(nil)
+        #expect(one.score.song == song && one.score.editor.undoName == nil)
+        #expect(sidebar.summary.stringValue == summary)
+        #expect(one.score.tempoLabel.stringValue == tempo)
+    }
+
     @Test func discardLeavesTheSongEqual() async throws {
         let one = try AssistantWindow(ringing)
         defer { one.tidy() }

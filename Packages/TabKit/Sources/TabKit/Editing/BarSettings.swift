@@ -15,6 +15,14 @@ public enum SongDirection: Int, CaseIterable, Sendable {
             "D.S.S. al Fine", "To Coda", "To Double Coda",
         ][rawValue]
     }
+
+    /// Those at a bar (0-based).
+    static func at(_ bar: Int, in song: Song) -> [SongDirection] {
+        allCases.filter {
+            song.header.directions.indices.contains($0.rawValue)
+                && Int(song.header.directions[$0.rawValue]) == bar + 1
+        }
+    }
 }
 
 /// Everything the bar panel shows about one bar (S3.5). All of it applies to every track.
