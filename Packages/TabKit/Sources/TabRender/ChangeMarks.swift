@@ -15,6 +15,8 @@ public struct ChangeMarks: Equatable, Sendable {
     public struct Box: Equatable, Sendable {
         public enum Kind: Sendable {
             case note, hit, chord, word
+            /// The finger beside a fret number (S9.10).
+            case finger
             /// The whole beat, for what the tab has no place for.
             case beat
             /// The bar's number, or all of an added or deleted bar.
@@ -26,6 +28,8 @@ public struct ChangeMarks: Equatable, Sendable {
         /// 0-based.
         public var bar: Int
         public var frame: CGRect
+        /// A finger is drawn anew, in the colour of its box.
+        public var text = ""
     }
 
     /// Along the note's string, inside one bar.
@@ -73,6 +77,8 @@ public struct ChangeMarks: Equatable, Sendable {
 
     static func box(round number: CGRect) -> CGRect { number.insetBy(dx: -2.5, dy: -1.8) }
 
+    static func box(roundFinger finger: CGRect) -> CGRect { finger.insetBy(dx: -2.2, dy: -2.2) }
+
     /// `layout` shows `changes.shownBars(side)` of that version.
     public init(_ changes: SongChanges, on layout: TabLayout, side: Side) {
         var finder = Finder(changes: changes, layout: layout, side: side)
@@ -107,6 +113,16 @@ extension TabStyle {
         style.showNotation = false
         style.thumpRowHeight = 18
         style.hitSpacing = 18
+        return style
+    }
+
+    /// Also with the fingers, when they are what changed, and room for the boxes round them.
+    public func forChanges(showing changes: SongChanges) -> TabStyle {
+        var style = forChanges
+        guard changes.notes.contains(where: { $0.kinds.contains(.fingering) }) else { return style }
+        style.showTabFingering = true
+        style.fingerGap = 4
+        style.fingerMargin = 3
         return style
     }
 }
@@ -180,9 +196,9 @@ private struct Finder {
 
     private mutating func add(
         _ kind: Marks.Box.Kind, _ sign: Marks.Sign, _ bar: Int, _ frame: CGRect,
-        isExplained: Bool = false
+        text: String = "", isExplained: Bool = false
     ) {
-        let box = Marks.Box(kind: kind, sign: sign, bar: bar, frame: frame)
+        let box = Marks.Box(kind: kind, sign: sign, bar: bar, frame: frame, text: text)
         guard !boxes.contains(box) else { return }  // two changes on one beat
         boxes.append(box)
         if !isExplained { boxesToExplain.append(box) }
@@ -222,7 +238,9 @@ private struct Finder {
         }
         let isLengthChanged = change.kinds.contains(.longer) || change.kinds.contains(.shorter)
         let box = Marks.box(round: number.frame)
-        add(.note, sign, note.bar, box, isExplained: isLengthChanged && change.kinds.count == 1)
+        if !markFingers(of: note, in: change, beside: number, on: line) || change.kinds.count > 1 {
+            add(.note, sign, note.bar, box, isExplained: isLengthChanged && change.kinds.count == 1)
+        }
         guard isLengthChanged, let before = change.before, let after = change.after,
             line.stringYs.indices.contains(note.string - 1)
         else { return }
@@ -235,6 +253,39 @@ private struct Finder {
         draw(
             [(.rang, min(old, new)), (new > old ? .added : .lost, max(old, new))], of: note,
             from: start)
+    }
+
+    /// The fingers that are different, where the tab shows them. False when there is none to mark:
+    /// then the change is marked at the note.
+    private mutating func markFingers(
+        of note: SongChanges.SoundingNote, in change: SongChanges.NoteChange,
+        beside number: TabLayout.NoteMark, on line: TabLayout.Line
+    ) -> Bool {
+        guard change.kinds.contains(.fingering), let before = change.before,
+            let after = change.after
+        else { return false }
+        let other = side == .before ? after : before
+        var isMarked = false
+        for hand in Technique.Hand.allCases where before.fingers[hand] != after.fingers[hand] {
+            guard note.fingers[hand] != nil,
+                let finger = line.techniques.fingers.filter({
+                    $0.string == note.string && $0.picking == (hand == .right)
+                        && abs($0.frame.midY - number.frame.midY) < 1
+                        && (hand == .right) == ($0.frame.midX > number.frame.midX)
+                }).min(by: {
+                    abs($0.frame.midX - number.frame.midX) < abs($1.frame.midX - number.frame.midX)
+                })
+            else {
+                // On the new tab it isn't there any more; the old one had nothing to mark.
+                if side == .before, note.fingers[hand] == nil { isMarked = true }
+                continue
+            }
+            add(
+                .finger, side == .before && other.fingers[hand] == nil ? .removed : .changed,
+                note.bar, Marks.box(roundFinger: finger.frame), text: finger.text)
+            isMarked = true
+        }
+        return isMarked
     }
 
     /// The parts one after the other, each up to its tick (from the start of the note's bar), and

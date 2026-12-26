@@ -102,6 +102,10 @@ public struct TabStyle: Sendable, Equatable {
     /// A tab-only preference. Staff fingering is independent of this setting.
     public var showTabFingering = false
     public var fingerFontSize: CGFloat = 8
+    /// Between a finger and its fret number, and beyond the finger: more where fingers are boxed
+    /// (S9.10).
+    public var fingerGap: CGFloat = 2
+    public var fingerMargin: CGFloat = 0
 
     // S8.1: dynamics, on lines where the letter changes: under the thumb's rhythm, or between the
     // staff and the tab.

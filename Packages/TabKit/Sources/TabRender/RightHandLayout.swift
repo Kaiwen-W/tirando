@@ -116,9 +116,10 @@ extension LayoutBuilder {
 
     func fingerRoom(_ note: Note) -> (left: CGFloat, right: CGFloat) {
         let names = fingerNames(note)
+        let more = style.fingerGap + style.fingerMargin
         return (
-            names.left.map { TabFonts.width($0, font: fonts.finger) + 2 } ?? 0,
-            names.right.map { TabFonts.width($0, font: fonts.pickingFinger) + 2 } ?? 0
+            names.left.map { TabFonts.width($0, font: fonts.finger) + more } ?? 0,
+            names.right.map { TabFonts.width($0, font: fonts.pickingFinger) + more } ?? 0
         )
     }
 
@@ -151,7 +152,8 @@ extension LayoutBuilder {
                     let font = picking ? fonts.pickingFinger : fonts.finger
                     let width = TabFonts.width(text, font: font)
                     let height = CTFontGetCapHeight(font)
-                    let x = picking ? noteFrames.right + 2 : box.minX - width - 2
+                    let gap = style.fingerGap
+                    let x = picking ? noteFrames.right + gap : box.minX - width - gap
                     marks.fingers.append(
                         .init(
                             text: text, picking: picking, string: note.string,

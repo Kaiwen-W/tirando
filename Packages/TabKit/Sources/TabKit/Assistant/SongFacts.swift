@@ -49,7 +49,7 @@ enum SongFacts {
     }
 
     /// The bars a question is about, 0-based; the cursor means its section.
-    private static func bars(
+    static func bars(
         of place: AssistantConversation.Place, in song: Song, count: Int
     ) -> ClosedRange<Int>? {
         guard count > 0 else { return nil }
@@ -130,14 +130,14 @@ enum SongFacts {
 
     // MARK: Reading the song
 
-    private struct Named {
+    struct Named {
         var bar: Int
         var tick: Int
         var name: String
     }
 
     /// Every chord name in the order of the page. Both voices can name the same one.
-    private static func chords(in track: Track, count: Int) -> [Named] {
+    static func chords(in track: Track, count: Int) -> [Named] {
         track.measures.prefix(count).enumerated().flatMap { bar, measure in
             var found: [Named] = []
             for voice in measure.voices {
@@ -429,13 +429,14 @@ extension StaffKey {
 }
 
 extension WrittenPitch {
-    fileprivate var midi: Int { 12 * (octave + 1) + Self.semitones[letter] + alteration }
+    var midi: Int { 12 * (octave + 1) + Self.semitones[letter] + alteration }
 
     fileprivate func isSameNote(as other: WrittenPitch) -> Bool {
         letter == other.letter && alteration == other.alteration
     }
 
-    fileprivate var bassName: String {
+    /// Without its octave: "F#".
+    var bassName: String {
         NoteName(letter: letter, alteration: alteration).plainName
     }
 }

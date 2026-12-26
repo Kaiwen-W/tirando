@@ -63,6 +63,15 @@ public actor AssistantConversation {
         case selection(ClosedRange<Int>)
         case wholeSong
 
+        fileprivate func bars(of song: Song) -> Range<Int> {
+            let all = song.measureHeaders.indices
+            return switch self {
+            case .cursor(let bar): (bar..<bar + 1).clamped(to: all)
+            case .selection(let bars): Range(bars).clamped(to: all)
+            case .wholeSong: all
+            }
+        }
+
         fileprivate var words: String {
             switch self {
             case .cursor(let bar): "(The cursor is in bar \(bar + 1).)"
@@ -166,7 +175,9 @@ public actor AssistantConversation {
         let isNew = memory.messages.isEmpty
         let news = tellAbout(song)
         let facts = SongFacts.text(for: place, in: song, track: track)
-        let told = facts.isEmpty ? [] : ["Facts worked out by the app, which are right:\n" + facts]
+        var told = facts.isEmpty ? [] : ["Facts worked out by the app, which are right:\n" + facts]
+        let names = service.isLocal ? ChordGuess.text(for: place, in: song, track: track) : ""
+        if !names.isEmpty { told.append(names) }
         memory.messages.append(
             .player(([question, place.words] + news + told).joined(separator: "\n\n")))
         if isNew, service.isLocal, !hasChordNames(song) {
@@ -178,6 +189,7 @@ public actor AssistantConversation {
         var copy = memory.waiting?.after ?? song
         var start = copy
         var hasStarted = false
+        var fingering = Fingering()
         for _ in 0..<Self.mostRounds {
             let answer = try await send()
             reply.usage.add(answer.usage)
@@ -188,12 +200,30 @@ public actor AssistantConversation {
                 if copy != original,
                     let problem = AssistantTools.problem(
                         with: copy, madeFrom: original, track: track)
+                        ?? fingering.problem(in: copy, track: track)
                 {
                     memory.messages.append(
                         .player(
                             "(The player can't be shown your change yet. \(problem) "
                                 + "Put it right, then answer again.)"))
                     continue
+                }
+                let left = fingering.barsLeft(in: copy, track: track, of: place)
+                if !left.isEmpty, !fingering.hasAsked {
+                    fingering.hasAsked = true
+                    memory.messages.append(
+                        .player(
+                            "(Not finished: \(AssistantTools.barList(left)) still "
+                                + "\(left.count == 1 ? "has" : "have") fretted notes without a "
+                                + "finger. If they were asked for too, do them with set_fingering. "
+                                + "Then answer again.)"))
+                    continue
+                }
+                if !left.isEmpty {
+                    let bars = AssistantTools.barList(left)
+                    reply.notes.append(
+                        bars.prefix(1).uppercased() + bars.dropFirst()
+                            + " still \(left.count == 1 ? "has" : "have") notes without a finger.")
                 }
                 reply.said = answer.text.trimmed
                 return try finish(
@@ -206,6 +236,7 @@ public actor AssistantConversation {
                     try stopIfAsked()
                     refuse(answer.calls, because: original, isNow: latest)
                     (original, copy, start) = (latest, latest, latest)
+                    fingering = Fingering()
                     memory.waiting = nil
                     memory.known = latest
                     continue
@@ -226,10 +257,30 @@ public actor AssistantConversation {
                 let done = AssistantTools.run(
                     call.name, arguments: call.arguments, on: copy, track: track)
                 copy = done.song
+                fingering.bars.formUnion(done.fingered)
                 memory.messages.append(.result(call: call.id, text: done.text))
             }
         }
         throw .tooManyRounds
+    }
+
+    /// The bars that one answer has fingered (S9.10): the player gets a fingering of all the bars
+    /// they chose, with every finger in one place.
+    private struct Fingering {
+        var bars: Set<Int> = []
+        /// About the bars that were left out: once, as they may not have been meant.
+        var hasAsked = false
+
+        func problem(in song: Song, track: Int) -> String? {
+            let problems = AssistantTools.fingerProblems(in: song, track: track, bars: bars)
+            return problems.isEmpty ? nil : problems.prefix(12).joined(separator: "; ") + "."
+        }
+
+        func barsLeft(in song: Song, track: Int, of place: Place) -> [Int] {
+            let chosen = place.bars(of: song)
+            guard bars.contains(where: chosen.contains) else { return [] }
+            return AssistantTools.unfingeredBars(in: song, track: track, of: chosen)
+        }
     }
 
     private func finish(

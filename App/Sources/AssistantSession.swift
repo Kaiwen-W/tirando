@@ -119,6 +119,9 @@ final class AssistantSession {
         return provider == .thisMac ? "\(model.name) · on this Mac" : model.name
     }
 
+    /// The answers come from a model on this Mac.
+    var isLocal: Bool { setting.provider == .thisMac }
+
     /// Once, when Ask is first shown: a song that never asks never looks for a key.
     func lookAtSettings() {
         guard !hasLooked else { return }

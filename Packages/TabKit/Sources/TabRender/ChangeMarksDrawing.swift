@@ -73,7 +73,23 @@ extension ChangeMarks {
             context.textPosition = CGPoint(x: ghost.frame.minX, y: ghost.frame.maxY)
             CTLineDraw(TabFonts.line(ghost.text, font: fonts.fret, color: colors.gone), context)
         }
-        for box in boxes where isSeen(box.frame) { Self.draw(box, in: context, colors: colors) }
+        for box in boxes where isSeen(box.frame) {
+            if !box.text.isEmpty { Self.drawText(of: box, fonts, in: context, colors: colors) }
+            Self.draw(box, in: context, colors: colors)
+        }
+    }
+
+    /// In place of the grey one of the tab.
+    private static func drawText(
+        of box: Box, _ fonts: TabFonts, in context: CGContext, colors: Colors
+    ) {
+        context.setFillColor(colors.background)
+        context.fill(box.frame)
+        let ink = TabFonts.outline(box.text, font: fonts.changedFinger)
+        context.textPosition = CGPoint(
+            x: box.frame.midX - ink.midX, y: box.frame.midY + ink.midY)
+        let color = box.sign == .removed ? colors.gone : colors.new
+        CTLineDraw(TabFonts.line(box.text, font: fonts.changedFinger, color: color), context)
     }
 
     private static func draw(_ length: Length, in context: CGContext, colors: Colors) {

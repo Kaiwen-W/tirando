@@ -8,6 +8,8 @@ public enum AssistantTools {
         public var song: Song
         /// What the assistant is told: what was done or refused, then the changed bars.
         public var text: String
+        /// Bars that got a whole fingering, by index.
+        var fingered: Set<Int> = []
     }
 
     private static let mostCommands = 500
@@ -46,7 +48,13 @@ public enum AssistantTools {
                 }
                 let after = runner.editor.song
                 lost += lostWords(from: known, to: after, track)
-                return answer(lines + capped(lost), after, from: song, track: track)
+                lines += capped(lost)
+                lines += capped(
+                    fingerProblems(in: after, track: track, bars: runner.fingered)
+                        .map { "NOT RIGHT YET: \($0)." })
+                var answer = answer(lines, after, from: song, track: track)
+                answer.fingered = runner.fingered
+                return answer
             case "rewrite_bars":
                 let bars = try read(Rewrites.self, from: arguments).bars
                 let result = try BarText.rewrite(bars, in: song, track: track)

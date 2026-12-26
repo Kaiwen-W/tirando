@@ -81,9 +81,13 @@ extension ScoreViewController {
         showLockNotice()
     }
 
-    /// Keep: the whole edit, as one step for ⌘Z.
+    /// Keep: the whole edit, as one step for ⌘Z. New fingers show, as when one is marked by hand.
     func putIn(_ kept: AssistantSession.Edit) {
         edit(editor.replaceSong(with: kept.proposal.after, named: "AI Edit", at: cursor))
+        let hasNewFingers = kept.proposal.changes.notes.contains {
+            $0.kinds.contains(.fingering) && $0.after?.fingers.isEmpty == false
+        }
+        if hasNewFingers { onFingerAdded?() }
     }
 
     func showLookInComparison() {

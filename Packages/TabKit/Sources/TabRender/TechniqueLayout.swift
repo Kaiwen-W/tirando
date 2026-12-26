@@ -91,6 +91,8 @@ extension LayoutBuilder {
         let label = name.map {
             TabFonts.width($0, font: fonts.technique)
         }
+        // The line of a slide stays visible between the boxes round two fingers.
+        if style.fingerMargin > 0, slide & Self.slideToNextBits != 0 { after = max(after, 12) }
         let fingers = fingerRoom(note)
         return (before + fingers.left, after + fingers.right, label ?? 0)
     }

@@ -80,6 +80,8 @@ Every technique is also in the menus, with its shortcut.
 
 Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. Its answers can be wrong.
 
+Two requests are ready to use, in the empty chat and later under Ideas: **Name chords** writes the names of chords that have none yet, and **Suggest fingering** gives every fretted note a finger of the fretting hand. A click writes the request in the box, where you can change it before you press Return. When you keep a fingering, the tab starts showing fingers. A model on your own Mac often names chords wrongly, so check each name.
+
 When you ask for a change, such as “Add thumps on beats 2 and 4”, the AI works on a copy. The tab is locked while it does; Stop unlocks it. Then the changed bars take the tab's place, with every change marked and listed in words, and Before and After (`←` and `→`) switch between them. Play (`Space`) plays the changed bars of the version you're looking at. The “?” opens Settings › AI, which explains the marks. Nothing in your song changes until you press Keep, and `⌘Z` takes the whole change back. Discard leaves the song as it was. While the song is open, Look again in the chat shows an earlier change once more.
 
 It's off until you choose who answers: OpenAI, which costs money, or a model that runs on your own Mac, which is free.

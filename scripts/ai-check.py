@@ -4,6 +4,7 @@
 
     OPENAI_API_KEY=… scripts/ai-check.py --limit 1.00
     scripts/ai-check.py --local --tries 3
+    scripts/ai-check.py --only chords,fingering --limit 1.00
     scripts/ai-check.py --again out/ai-check/<folder>     judges saved results anew; asks nothing
 
 GOES ONLINE and costs money, unless --local: it sends the two songs in gp5-examples to OpenAI.
@@ -29,6 +30,8 @@ SONGS = {"soft-spot": "gp5-examples/soft-spot.gp5", "no-punctuation": "gp5-examp
 PRICES = {"gpt-6.2-sol": (2, 0.1, 10), "gpt-6.3-astra": (8, 0.4, 40)}
 # What one question may cost at worst, as far as seen (the dearest was $0.064), with room to spare.
 RESERVE = 0.15
+# Naming all chords of a song is a long answer.
+LONG_RESERVE = 0.35
 
 RING = "For bars 2-6, make the bass note ring on for as long as possible"
 THUMPS = "Add wrist thumps on every other beat"
@@ -40,6 +43,21 @@ EDITS = {
     ("simplify", "no-punctuation"): ("Simplify this bar", ["--bar", "4"], (4, 4)),
     ("ring", "soft-spot"): (RING, ["--bar", "2"], (2, 6)),
     ("ring", "no-punctuation"): (RING, ["--bar", "2"], (2, 6)),
+}
+# The ready-made requests, as the app writes them. Each is asked about a copy (S9.10).
+NAMES = "Name the chords in these bars that have no name yet"
+FINGERING = "Suggest a fingering for these bars"
+# As in the experiments: all names hidden, and the places given.
+# It has to ask for the names in the song: "Name the chord that …" got a table in the chat.
+PLACES = ("Write chord names into the song, one at each of these places (bar@beat), all of them, for the "
+          "chord that starts there and lasts until the next place: ")
+EXTRAS = {
+    ("chords", "soft-spot"): (PLACES, [], (1, 89)),
+    ("chords", "no-punctuation"): (PLACES, [], (1, 83)),
+    ("names", "soft-spot"): (NAMES, ["--bars", "1-16"], (1, 16)),
+    ("names", "no-punctuation"): (NAMES, ["--bars", "1-16"], (1, 16)),
+    ("fingering", "soft-spot"): (FINGERING, ["--bars", "1-8"], (1, 8)),
+    ("fingering", "no-punctuation"): (FINGERING, ["--bars", "1-8"], (1, 8)),
 }
 # No Punctuation's bars in 2/4 have no beat 4.
 SHORT = {"soft-spot": set(), "no-punctuation": {7, 20, 33, 42, 55}}
@@ -55,25 +73,25 @@ class Purse:
         self.spent = self.held = 0.0
         self.lock = threading.Lock()
 
-    def take(self):
+    def take(self, reserve=RESERVE):
         with self.lock:
-            if self.prices and self.spent + self.held + RESERVE > self.limit:
+            if self.prices and self.spent + self.held + reserve > self.limit:
                 return False
-            self.held += RESERVE
+            self.held += reserve
             return True
 
-    def pay(self, usage):
+    def pay(self, usage, reserve=RESERVE):
         """Without a usage nobody knows what it cost, so it counts as a dear one."""
         cost = 0.0
         if self.prices:
-            cost = RESERVE
+            cost = reserve
             if usage:
                 sent, cached, answered = self.prices
                 fresh = usage["input"] - usage["cached"] - usage["written"]
                 cost = (fresh * sent + usage["written"] * sent * 1.25
                         + usage["cached"] * cached + usage["output"] * answered) / 1e6
         with self.lock:
-            self.held -= RESERVE
+            self.held -= reserve
             self.spent += cost
         return cost
 
@@ -214,14 +232,162 @@ def judge(request, song, answer, before, after):
     return wrong
 
 
+# ---- Chord names
+
+def chord_names(path):
+    """(bar, place) -> name, as the song has them."""
+    found = {}
+    for number, bar in read_song(path).items():
+        for voice in ("thumb", "melody"):
+            for place, _, marks in bar[voice]:
+                if name := re.search(r"(?:^|[ ,])chord ([^,}]+)", marks):
+                    found[number, place] = name[1].strip()
+    return found
+
+
+def chord_parts(name):
+    """Root, kind and bass, which have to be right: Em9 -> (4, "m", 4), Bm/F# -> (11, "m", 6).
+    The same rule as in the experiments, so that the figures can be compared."""
+    match = re.match(r"([A-G])([#b]?)([^/]*)(?:/([A-G])([#b]?))?", name.replace("♯", "#").replace("♭", "b"))
+    if not match:
+        return None
+
+    def pitch(letter, sign):
+        return ({"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}[letter]
+                + {"#": 1, "b": -1}.get(sign, 0)) % 12
+
+    rest = match[3]
+    kind = ("dim" if re.match(r"dim|°|m7b5|ø", rest) else "aug" if re.match(r"aug|\+", rest)
+            else "sus" if "sus" in rest else "5" if rest == "5"
+            else "m" if re.match(r"m(?!aj)|min|-", rest) else "M")
+    root = pitch(match[1], match[2])
+    return root, kind, pitch(match[4], match[5]) if match[4] else root
+
+
+def hide_names(options, song, request, places):
+    """A copy without the names at these places."""
+    copy = f"{options.folder}/{request}-{song}-asked.gp5"
+    if not options.again:
+        commands = [{"op": "set_chord", "from_bar": bar, "beats": [place], "value": ""} for bar, place in places]
+        with open(f"{options.folder}/{request}-{song}-hide.json", "w") as file:
+            json.dump([{"name": "edit_song", "arguments": {"commands": commands}}], file)
+        tool("ai-edit", SONGS[song], "--calls", file.name, "--out", copy)
+    return copy
+
+
+def judge_names(request, song, hidden, answer, path):
+    """What is wrong, and (how many names are right, of how many)."""
+    stored = chord_names(SONGS[song])
+    found = chord_names(path) if answer["changes"] else {}
+    right = [place for place in hidden if chord_parts(found.get(place, "?")) == chord_parts(stored[place])]
+    odd = [f"{bar}@{place:g} {stored[bar, place]} → {found.get((bar, place), 'none')}"
+           for bar, place in hidden if (bar, place) not in right]
+    wrong = []
+    if not answer["changes"]:
+        wrong.append("changed nothing")
+    elif answer["changes"]["notes"] or answer["changes"]["settings"]:
+        wrong.append("changed more than the names")
+    # Names that were there stay.
+    if gone := [f"{bar}@{place:g} {name} → {found.get((bar, place), 'none')}" for (bar, place), name
+                in stored.items() if (bar, place) not in hidden and found.get((bar, place)) != name]:
+        wrong.append(f"{len(gone)} names replaced: " + "; ".join(gone[:3]))
+    return wrong, (len(right), len(hidden)), odd
+
+
+# ---- Fingers
+
+def finger_faults(path, first, last):
+    """Every fretted note has a finger, open strings none, no finger is on two frets at once, and
+    fingers held together reach their frets. Worked out here from the saved file, apart from the
+    app's own rule."""
+    song = json.loads(tool("json", path))
+    notes, start = [], 0
+    for number, (head, bar) in enumerate(zip(song["measureHeaders"], song["measures"][0]), 1):
+        for voice, content in enumerate(bar["voices"]):
+            at = start
+            for beat in content["beats"]:
+                if beat["status"] == 0:
+                    continue
+                played, room = beat["tuplet"]
+                length = 4 / beat["duration"] * (1.5 if beat["dotted"] else 1) * room / played
+                for note in beat["notes"] if beat["status"] == 1 else []:
+                    before = [n for n in notes if n["string"] == note["string"] and n["voice"] == voice]
+                    if note["type"] == 2:
+                        if before and abs(before[-1]["end"] - at) < 1e-6:
+                            before[-1]["end"] = at + length
+                    else:
+                        notes.append({"bar": number, "voice": voice, "string": note["string"], "at": at,
+                                      "end": at + length, "fret": 0 if note["type"] == 3 else note["value"],
+                                      "finger": note["leftFinger"],
+                                      "touch": note["harmonic"] is not None and note["harmonic"]["type"] == 1})
+                at += length
+        numerator, denominator = head["timeSignature"]
+        start += 4 * numerator / denominator
+    for note in notes:
+        note["end"] = min([note["end"]] + [n["at"] for n in notes
+                                           if n["string"] == note["string"] and n["at"] > note["at"] + 1e-6])
+    capo = song["tracks"][0]["capo"]
+
+    def together(a, b):
+        # A natural harmonic is only touched.
+        return (a["at"] < (b["at"] + 1e-3 if b["touch"] else b["end"]) - 1e-6
+                and b["at"] < (a["at"] + 1e-3 if a["touch"] else a["end"]) - 1e-6)
+
+    def width(low, high):
+        return 2 ** (-(low + capo) / 12) - 2 ** (-(high + capo) / 12)
+
+    def cramped(a, b):
+        (one, low), (two, high) = sorted((n["finger"], n["fret"]) for n in (a, b))
+        if low == high or one == two:
+            return False
+        most = 3 if one == 0 else two - one + 1
+        if high < low and one:
+            return True
+        low, high = sorted((low, high))
+        return high - low > most and width(low, high) > 2 ** (-2 / 12) - 2 ** (-(2 + most) / 12) + 1e-9
+
+    mine = [n for n in notes if first <= n["bar"] <= last]
+    # A harmonic far from what the hand holds is the picking hand's.
+    away = [n for n in mine if n["touch"] and any(
+        not m["touch"] and m["fret"] and together(n, m) and abs(m["fret"] - n["fret"]) > 5 for m in mine)]
+    faults = [f"bar {n['bar']}: no finger on fret {n['fret']}" for n in mine
+              if n["fret"] and n["finger"] < 0 and n not in away]
+    faults += [f"bar {n['bar']}: a finger on an open string" for n in mine if not n["fret"] and n["finger"] >= 0]
+    faults += [f"bar {n['bar']}: a finger on a harmonic out of reach" for n in away if n["finger"] >= 0]
+    held = [n for n in mine if n["fret"] and n["finger"] >= 0 and n not in away]
+    for i, a in enumerate(held):
+        for b in held[i + 1:]:
+            if together(a, b) and a["finger"] == b["finger"] and a["fret"] != b["fret"]:
+                faults.append(f"bar {b['bar']}: finger {b['finger']} on frets {a['fret']} and {b['fret']}")
+            elif together(a, b) and cramped(a, b):
+                faults.append(f"bar {b['bar']}: finger {a['finger']} on fret {a['fret']} with {b['finger']} on {b['fret']}")
+    return faults, len(held)
+
+
+def judge_fingering(answer, path, bars):
+    if not answer["changes"]:
+        return ["changed nothing"], 0
+    wrong = []
+    if others := [n["text"] for n in answer["changes"]["notes"] if n["kinds"] != ["fingering"]]:
+        wrong.append("notes changed: " + "; ".join(others[:2]))
+    if answer["changes"]["settings"] or answer["changes"]["beats"]:
+        wrong.append("changed more than the fingers")
+    if outside := [new for _, new in answer["changes"]["bars"] if new is None or not bars[0] <= new <= bars[1]]:
+        wrong.append(f"changed other bars {outside[:6]}")
+    faults, count = finger_faults(path, *bars)
+    if faults:
+        wrong.append(f"{len(faults)} faults: " + "; ".join(faults[:3]))
+    return wrong, count
+
+
 # ---- Asking
 
-def ask(options, purse, song, question, where, name):
+def ask(options, purse, song, question, where, name, path=None, reserve=RESERVE):
     """The answer (None when there is none), what went wrong, what it cost and how long it took."""
-    if not purse.take():
+    if not purse.take(reserve):
         return None, "not asked: no room left under the spending limit", 0.0, 0
     out = f"{options.folder}/{name}.gp5"
-    command = [TOOL, "ask", SONGS[song], question, *where, "--json", "--out", out, "--model", options.model]
+    command = [TOOL, "ask", path or SONGS[song], question, *where, "--json", "--out", out, "--model", options.model]
     if options.local:
         command += ["--local", options.local]
     began, answer, problem = time.time(), None, ""
@@ -233,7 +399,7 @@ def ask(options, purse, song, question, where, name):
             answer = json.loads(done.stdout)
     except (subprocess.TimeoutExpired, json.JSONDecodeError) as error:
         problem = type(error).__name__
-    cost = purse.pay(answer and answer["usage"])
+    cost = purse.pay(answer and answer["usage"], reserve)
     seconds = time.time() - began
     with open(f"{options.folder}/{name}.json", "w") as file:
         json.dump({"question": question, "where": where, "answer": answer, "problem": problem,
@@ -241,19 +407,60 @@ def ask(options, purse, song, question, where, name):
     return answer, problem, cost, seconds
 
 
+def answer_to(options, purse, song, question, where, name, **more):
+    """A new answer, or the saved one with --again; None when none was saved."""
+    if not options.again:
+        return ask(options, purse, song, question, where, name, **more)
+    try:
+        with open(f"{options.folder}/{name}.json") as file:
+            saved = json.load(file)
+    except FileNotFoundError:
+        return None
+    return tuple(saved[key] for key in ("answer", "problem", "cost", "seconds"))
+
+
+def extra(options, purse, request, song, number):
+    """One of the ready-made requests."""
+    question, where, bars = EXTRAS[request, song]
+    name, path, reserve, hidden = f"{request}-{song}-{number}", None, RESERVE, []
+    if request != "fingering":
+        stored = sorted(place for place in chord_names(SONGS[song]) if place[0] <= bars[1])
+        # All of them, or every second one, to see that the others stay.
+        hidden = stored if request == "chords" else stored[::2]
+        path = hide_names(options, song, request, hidden)
+        if request == "chords":
+            question += ", ".join(f"{bar}@{place:g}" for bar, place in hidden)
+            reserve = LONG_RESERVE
+    done = answer_to(options, purse, song, question, where, name, path=path, reserve=reserve)
+    if not done:
+        return None
+    answer, problem, cost, seconds = done
+    result = {"request": request, "song": song, "cost": cost, "seconds": seconds, "kept": None, "right": None,
+              "asked": not problem.startswith("not asked"), "wrong": [problem]}
+    more = ""
+    if answer:
+        out = f"{options.folder}/{name}.gp5"
+        if request == "fingering":
+            result["wrong"], count = judge_fingering(answer, out, bars)
+            more = f"  {count} fingers"
+        else:
+            result["wrong"], result["right"], odd = judge_names(request, song, hidden, answer, out)
+            more = "  {} of {} names right".format(*result["right"]) + (": " + "; ".join(odd[:6]) if odd else "")
+        if not answer["said"].strip():
+            result["wrong"].append("no explanation")
+    print(f"{'FAIL' if result['wrong'] else 'pass'}  {name:27} {seconds:4.0f} s  ${cost:.3f}{more}"
+          + ("  " + " | ".join(result["wrong"]) if result["wrong"] else ""), flush=True)
+    return result
+
+
 def edit(options, purse, request, song, number, originals):
     question, where, bars = EDITS[request, song]
     name = f"{request}-{song}-{number}"
-    if options.again:
-        try:
-            with open(f"{options.folder}/{name}.json") as file:
-                saved = json.load(file)
-        except FileNotFoundError:
-            return None
-        answer, problem, cost, seconds = (saved[key] for key in ("answer", "problem", "cost", "seconds"))
-    else:
-        answer, problem, cost, seconds = ask(options, purse, song, question, where, name)
-    result = {"request": request, "song": song, "cost": cost, "seconds": seconds, "kept": None,
+    done = answer_to(options, purse, song, question, where, name)
+    if not done:
+        return None
+    answer, problem, cost, seconds = done
+    result = {"request": request, "song": song, "cost": cost, "seconds": seconds, "kept": None, "right": None,
               "asked": not problem.startswith("not asked")}
     if answer:
         after = read_song(f"{options.folder}/{name}.gp5") if answer["changes"] else originals[song]
@@ -312,7 +519,7 @@ def main():
         if not os.environ.get("OPENAI_API_KEY"):
             sys.exit("Put the OpenAI key in the environment as OPENAI_API_KEY first.")
     wanted = options.only.split(",")
-    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache"}:
+    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache", "chords", "fingering"}:
         sys.exit(f"No such check: {', '.join(sorted(unknown))}")
 
     # Builds it; after that the tool itself is run, so that questions can be asked side by side.
@@ -330,10 +537,19 @@ def main():
     good = True
     if "cache" in wanted and prices:
         good = cache(options, purse)
-    jobs = [(request, song, number) for number in range(1, options.tries + 1)
-            for request, song in EDITS if request in wanted]
+    # The names are asked for once: it is many of them at a time.
+    jobs = [(request, song, 1) for request, song in EXTRAS
+            if "chords" in wanted and request in ("chords", "names")]
+    jobs += [(request, song, number) for number in range(1, options.tries + 1)
+             for request, song in [*EDITS, *EXTRAS] if request in wanted and request != "chords"]
+
+    def run(job):
+        if job[:2] in EXTRAS:
+            return extra(options, purse, *job)
+        return edit(options, purse, *job, originals)
+
     with concurrent.futures.ThreadPoolExecutor(options.workers or (1 if options.local else 4)) as pool:
-        results = list(pool.map(lambda job: edit(options, purse, *job, originals), jobs))
+        results = list(pool.map(run, jobs))
     results = [result for result in results if result]
 
     print(f"\n{'':10}{'passed':>8}{'seconds':>9}{'dollars':>9}")
@@ -346,6 +562,11 @@ def main():
     if judged := [r["kept"] for r in results if r["kept"]]:
         whole = sum(tune[0] == tune[1] and bass[0] == bass[1] for tune, bass in judged)
         print(f"simplify kept the whole tune and bass in {whole}/{len(judged)}")
+    # Together, as in the experiments: at least 90% of the chords in both songs.
+    if named := [r["right"] for r in results if r["request"] == "chords" and r["right"]]:
+        right, places = (sum(numbers) for numbers in zip(*named))
+        print(f"{right} of {places} chords right, bass included: {right / places:.0%} (90% needed)")
+        good = good and right >= 0.9 * places
     if missed := sum(not r["asked"] for r in results):
         print(f"{missed} not asked: the spending limit was reached")
     if prices:

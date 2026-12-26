@@ -87,6 +87,9 @@ Both real songs were used. Each edit figure is 18 runs: thumps, simplify and rin
 | `WrittenBeat.swift` | Everything that text says about one beat: writes it and reads it. |
 | `BarText.swift` | Reads that text back into bars. Merges with the old beats at the same place, so data the text doesn't show is kept. |
 | `AssistantCommand.swift` | The commands, run through `NoteEditor` on a copy. Marks are **set** or **removed**, never toggled (the editor's own methods toggle). |
+| `AssistantFingering.swift` | `set_fingering` and its rules: every fretted note of a bar gets a finger, open strings none, no finger on two frets at once, and fingers held together can reach their frets. |
+| `ChordGuess.swift` | Chord names worked out from the notes, for local models only, and `set_chord` with a whole list of names. |
+| `AssistantExtra.swift` | The ready-made requests: names, explanations, the words of the request, and the warning for models on this Mac. |
 | `AssistantValues.swift` | Reads the `value` of a command: loudness, finger, size of a bend, harmonic or grace note, key, tuning. |
 | `AssistantSettings.swift` | The commands for whole bars and the song: sections, tempo, signatures, feel, repeats and signs, insert, delete and copy bars, capo, tuning, lyrics. |
 | `AssistantTools.swift` | `edit_song` and `rewrite_bars`: the model's JSON in, a changed copy and a short answer out. Also says why an edited copy can't be offered: a bar that isn't full, it can't be saved, or something changed that no command reaches (title, author, another track's notes). Of other tracks only whole bars may come and go. |
@@ -128,6 +131,7 @@ Bars are matched as a diff matches lines, so one inserted bar is one change, not
 | `AssistantSession.swift` | One for each song window: the questions and answers, the tokens, and from S9.7 the proposals and the lock. |
 | `AskPanelViewController.swift` | The chat, with `AskExchangeView.swift` (a question and its answer), `QuestionBox.swift` and `AnswerText.swift` (the answer's bold and lists; links are dropped). A fourth tab, **Ask**, in `SidePanelViewController.swift` (Left \| Right \| Bar \| Ask). |
 | `AssistantEditing.swift` | The lock with its notice, and Keep. |
+| `IdeaRow.swift` | A ready-made request in the empty chat; the same ones are in the Ideas menu. |
 | `MarksKeyView.swift` | What the marks mean, in Settings › AI; its pieces of tab are `ChangeExample` in `TabRender`. |
 | `ComparisonView.swift` | The comparison, in the song area. |
 | `ComparisonPlayback.swift` | Plays the changed bars of the version shown, through `SoundPlaying` with `PlaybackPerformance(song:track:playing:)`. |
@@ -273,9 +277,15 @@ Completes R3, using the existing methods in `TabKit/Editing/`. Adds commands for
 
 ### S9.10 Name chords, suggest fingering (UI: how the extras are offered)
 The mockups show how all six extras are offered. Covers R8a, R8b, R16.
-- [ ] Name chords: with the stored names hidden, Sol gets ≥ 90% of the 267 right, bass included. Existing names aren't overwritten unless asked.
-- [ ] Fingering: every fretted note in the chosen bars gets a finger, open strings get none, and no finger is on two frets at once. An answer that breaks this goes back to the AI.
-- [ ] With a local model, naming chords warns that it is unreliable.
+- [x] Name chords: with the stored names hidden, Sol gets ≥ 90% of the 267 right, bass included. Existing names aren't overwritten unless asked.
+- [x] Fingering: every fretted note in the chosen bars gets a finger, open strings get none, and no finger is on two frets at once. An answer that breaks this goes back to the AI.
+- [x] With a local model, naming chords warns that it is unreliable.
+- Design A, 1b, 2a (picked 2026-12-26): a list in the empty chat and an Ideas menu afterwards; a click only fills the box; in a proposal the finger is boxed and the fret number stays plain. A request appears there once its slice has built it, so S9.11 adds Simplify, Practice advice and Spot mistakes, the last two under "Only answers", and S9.12 adds Write a variation.
+- Added at the user's wish: local models get chord names worked out by the app, for bars that have none, with the one command that writes them all. By themselves they name every chord after its bass note. OpenAI's models don't get them; §4 shows they don't need them. The warning stays, as about one name in seven is still wrong.
+- A finger is needed for as long as its note is written to last, or until its string is played again. One finger may lie across several strings at one fret. Dead notes need none.
+- The AI first gets the bars' fretted notes back to fill in, as models lose count of them. A finger for an open string (a number, 0 or nothing) is left out, not refused.
+- Reach (asked for by the user, who saw a finger on fret 12 with others on 2 and 3): of fingers held together, neighbours reach 2 frets apart, 1–3 and 2–4 reach 3, 1–4 reach 4, the thumb 3 either way, and a higher finger is never on a lower fret. Up the neck and behind a capo, as wide as that is at the second fret. It isn't asked for where no fingers could do it. A natural harmonic far from what the hand holds gets no finger: the picking hand touches it.
+- If chosen bars are left out, the AI is asked for them once. If they still have none, the chat says so.
 - Tests first: `AssistantCommandTests` (fingering rules), `AskPanelTests`
 - Prove: `scripts/test.sh AssistantCommandTests` · `scripts/test-app.sh` · `scripts/ai-check.py --only chords,fingering --limit 1.00`; the user plays the fingering
 

@@ -26,6 +26,8 @@ final class QuestionBox: NSView, NSTextViewDelegate {
     private let placeholder = NSTextField(labelWithString: "Ask about this song")
     /// ⌘Z in the box takes back typing, not the song's last edit.
     private let typing = UndoManager()
+    /// What was written before a ready-made request, and that request.
+    private var replaced: (old: String, new: String)?
 
     var onSend: (() -> Void)?
     var onLeave: (() -> Void)?
@@ -74,7 +76,25 @@ final class QuestionBox: NSView, NSTextViewDelegate {
         textView.string = text
         textView.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
         typing.removeAllActions()
+        replaced = nil
         changed()
+    }
+
+    /// Puts `text` in place of what was written, which ⌘Z brings back.
+    func fill(with text: String) {
+        let old = textView.string
+        start(with: text)
+        if !old.isEmpty, old != text { replaced = (old, text) }
+    }
+
+    /// ⌘Z: first what a ready-made request took the place of, while that is as it was put in.
+    private func undo() {
+        textView.breakUndoCoalescing()
+        if let (old, new) = replaced, textView.string == new {
+            start(with: old)
+        } else if typing.canUndo {
+            typing.undo()
+        }
     }
 
     // MARK: Size and look
@@ -137,9 +157,7 @@ final class QuestionBox: NSView, NSTextViewDelegate {
             return super.performKeyEquivalent(with: event)
         }
         switch (key.key, key.modifiers) {
-        case (.character("z"), [.command]):
-            textView.breakUndoCoalescing()
-            if typing.canUndo { typing.undo() }
+        case (.character("z"), [.command]): undo()
         case (.character("z"), [.shift, .command]): if typing.canRedo { typing.redo() }
         case (.character("a"), [.command]): textView.selectAll(nil)
         case (.character("c"), [.command]): textView.copy(nil)

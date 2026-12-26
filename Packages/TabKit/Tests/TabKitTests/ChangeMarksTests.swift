@@ -221,6 +221,88 @@ import Testing
         #expect(gone.marks.boxes.map(\.kind) == [.beat] && gone.marks.boxes.first?.sign == .removed)
     }
 
+    // MARK: Fingers
+
+    /// Soft Spot's second bar, where a slide runs into a finger.
+    private func fingered() throws -> (Song, Song) {
+        let before = try load(Self.softSpot)
+        let after = edited(
+            before,
+            """
+            {"op": "set_fingering", "from_bar": 2, "value": "@1 e3=3 E3=2; @1.5 e5=4; \
+            @2.5 e2=2 E2=1; @3 B2=1 D4=4; @3.5 B3=2 G4=3; @4.5 E2=1"}
+            """)
+        #expect(after != before)
+        return (before, after)
+    }
+
+    private func markedWithFingers(
+        _ before: Song, _ after: Song, _ side: ChangeMarks.Side, width: CGFloat = 540
+    ) -> Marked {
+        let changes = SongChanges(before: before, after: after, track: 0)
+        let layout = TabLayout(
+            song: side == .before ? before : after, track: 0, width: width,
+            style: .standard.forChanges(showing: changes), rhythm: .aboveAndBelow,
+            bars: changes.shownBars(side))
+        return Marked(layout: layout, marks: ChangeMarks(changes, on: layout, side: side))
+    }
+
+    /// S9.10, 2a: the finger is boxed and the fret stays plain.
+    @Test func aNewFingerIsMarkedAtTheFinger() throws {
+        let (before, after) = try fingered()
+        let new = markedWithFingers(before, after, .after)
+        let line = try #require(new.layout.lines.first)
+        #expect(line.techniques.fingers.count == 10)
+        #expect(new.marks.boxes.count == 10)
+        #expect(new.marks.boxes.allSatisfy { $0.kind == .finger && $0.sign == .changed })
+        #expect(new.marks.key == [.changed])
+        let frets = line.bars.flatMap(\.notes).map(\.frame)
+        for box in new.marks.boxes.map(\.frame) {
+            #expect(line.techniques.fingers.contains { box.contains($0.frame) })
+            #expect(!frets.contains { $0.intersects(box) }, "a fret number is under a box")
+            #expect(new.marks.boxes.filter { $0.frame.intersects(box) }.count == 1)
+        }
+        // Enough of the slide is left to see it.
+        let slide = try #require(line.techniques.slides.first)
+        #expect(slide.to.x - slide.from.x > 5)
+        #expect(
+            new.marks.boxes.allSatisfy {
+                !$0.frame.contains(slide.from) && !$0.frame.contains(slide.to)
+            })
+        // Nothing was there before.
+        #expect(markedWithFingers(before, after, .before).marks.boxes.isEmpty)
+    }
+
+    @Test func aFingerThatWentIsMarkedWhereItWas() throws {
+        let (none, some) = try fingered()
+        let old = markedWithFingers(some, none, .before)
+        #expect(old.marks.boxes.count == 10)
+        #expect(old.marks.boxes.allSatisfy { $0.kind == .finger && $0.sign == .removed })
+        // There is no finger to mark any more, so the note is.
+        let new = markedWithFingers(some, none, .after)
+        #expect(new.marks.boxes.count == 10)
+        #expect(new.marks.boxes.allSatisfy { $0.kind == .note && $0.sign == .changed })
+    }
+
+    @Test func fingersShowOnlyWhenTheyAreWhatChanged() throws {
+        let (before, after) = try fingered()
+        let ringing = edited(before, #"{"op": "ring_on", "from_bar": 2, "to_bar": 6}"#)
+        #expect(
+            TabStyle.standard.forChanges(
+                showing: SongChanges(before: before, after: ringing, track: 0))
+                == .standard.forChanges)
+        #expect(
+            TabStyle.standard.forChanges(
+                showing: SongChanges(before: before, after: after, track: 0)
+            )
+            .showTabFingering)
+        // With another change to the same note, both are marked.
+        var both = after
+        both.tracks[0].measures[1].voices[0].beats[0].notes[0].isAccent = true
+        let boxes = markedWithFingers(before, both, .after).marks.boxes
+        #expect(boxes.count { $0.kind == .finger } == 10 && boxes.count { $0.kind == .note } == 1)
+    }
+
     @Test func aBarWithOnlyASettingChangedIsMarkedAtItsNumber() throws {
         var editor = NoteEditor(song: plain, track: 0)
         let place = TabCursor(bar: 2, tick: 0, string: 2, voice: 0, beat: 0)
@@ -281,5 +363,17 @@ import Testing
                 background: dark ? TabColors.darkBackground : TabColors.lightBackground,
                 marks: shown.marks, markColors: dark ? .dark : .light))
         try Snapshot.check(image, named: "changes" + (dark ? "-dark" : ""))
+    }
+
+    @Test(arguments: [false, true])
+    func fingersSnapshot(dark: Bool) throws {
+        let (before, after) = try fingered()
+        let shown = markedWithFingers(before, after, .after, width: 480)
+        let image = try #require(
+            TabImage.render(
+                shown.layout, colors: dark ? .dark : .light,
+                background: dark ? TabColors.darkBackground : TabColors.lightBackground,
+                marks: shown.marks, markColors: dark ? .dark : .light))
+        try Snapshot.check(image, named: "changes-fingers" + (dark ? "-dark" : ""))
     }
 }

@@ -33,6 +33,8 @@ struct TabFonts {
     let harmonicTouch: CTFont
     let finger: CTFont
     let pickingFinger: CTFont
+    /// In the box round a new finger (S9.10).
+    let changedFinger: CTFont
     let lyric: CTFont
 
     init(style: TabStyle) {
@@ -53,6 +55,8 @@ struct TabFonts {
         harmonicTouch = Self.arial(size: style.fretFontSize * 0.72)
         finger = Self.times(\.regular, size: style.fingerFontSize)
         pickingFinger = Self.times(\.italic, size: style.fingerFontSize)
+        changedFinger = Self.resized(
+            Typefaces.shared.arialBold, size: style.fingerFontSize + 0.5)
         lyric = Self.times(\.regular, size: style.lyricFontSize)
     }
 

@@ -275,6 +275,139 @@ import Testing
         #expect(ask.exampleButtons.allSatisfy { !isShown($0) })
     }
 
+    // MARK: Ready-made requests (S9.10, A)
+
+    private let warning = "Models on this Mac often name chords wrongly. Check each name."
+
+    /// The menu's entries, headings and lines included.
+    private func ideas(_ ask: AskPanelViewController) throws -> [NSMenuItem] {
+        // The first is the button's own title.
+        Array(try #require(ask.ideasButton.menu).items.dropFirst())
+    }
+
+    private func choose(_ title: String, _ ask: AskPanelViewController) throws {
+        let menu = try #require(ask.ideasButton.menu)
+        let index = menu.indexOfItem(withTitle: title)
+        try #require(index > 0)
+        menu.performActionForItem(at: index)
+    }
+
+    /// A click writes the request, to be changed or sent; it sends nothing (1b).
+    @Test func theEmptyChatListsWhatItCanDo() async throws {
+        try setUp()
+        let saved = SavedAnswers([says("Yes.")])
+        let (controller, window, ask) = try open(saved)
+        defer { tidy(controller) }
+        #expect(ask.ideaRows.map(\.title) == ["Name chords", "Suggest fingering"])
+        #expect(
+            ask.ideaRows.map(\.explanation) == [
+                "Writes the names of chords that have none yet.",
+                "Says which finger of the fretting hand plays each note.",
+            ])
+        #expect(ask.ideaRows.allSatisfy { isShown($0) && $0.warning == nil })
+        #expect(ask.ideaHeadings.map(\.stringValue) == ["Changes the song"])
+        #expect(ask.ideaHeadings.allSatisfy { isShown($0) })
+
+        try #require(ask.ideaRows.dropFirst(1).first).performClick(nil)
+        let request = "Suggest a fingering for this bar"
+        #expect(ask.questionBox.string == request && isInBox(window, ask))
+        #expect(
+            ask.questionBox.selectedRange() == NSRange(location: request.utf16.count, length: 0))
+        press("esc shift+opt+right", in: window)
+        #expect(ask.placeLabel.stringValue == "Bars 1–2")
+        try #require(ask.ideaRows.dropFirst(0).first).performClick(nil)
+        #expect(ask.questionBox.string == "Name the chords in these bars that have no name yet")
+        #expect(ask.session.exchanges.isEmpty)
+        #expect(await saved.sent.isEmpty)
+
+        press("return", in: window)
+        await ask.session.asking?.value
+        #expect(await saved.sent.count == 1)
+        #expect(await saved.sent.first?.contains("(Selected: bars 1–2.)") == true)
+        // In a chat only the menu is left.
+        #expect(ask.ideaRows.allSatisfy { !isShown($0) })
+        #expect(ask.ideaHeadings.allSatisfy { !isShown($0) })
+        ask.newChatButton.performClick(nil)
+        #expect(ask.ideaRows.allSatisfy { isShown($0) })
+    }
+
+    @Test func theIdeasMenuHasTheSameInEveryChat() async throws {
+        try setUp()
+        let saved = SavedAnswers([says("Yes.")])
+        let (controller, window, ask) = try open(saved)
+        defer { tidy(controller) }
+        #expect(ask.ideasButton.title == "Ideas" && isShown(ask.ideasButton))
+        for _ in 0..<2 {
+            let items = try ideas(ask)
+            #expect(items.map(\.title) == ["Changes the song", "Name chords", "Suggest fingering"])
+            #expect(items.map(\.isSectionHeader) == [true, false, false])
+            #expect(items.dropFirst().allSatisfy { $0.image != nil && $0.subtitle == nil })
+            try choose("Suggest fingering", ask)
+            #expect(ask.questionBox.string == "Suggest a fingering for this bar")
+            #expect(isInBox(window, ask))
+            empty(ask)
+            await self.ask("Why?", ask)
+            #expect(isShown(ask.ideasButton))
+        }
+        #expect(await saved.sent.count == 2)
+        // What was being written comes back with ⌘Z.
+        type("Half a question", ask)
+        try choose("Name chords", ask)
+        #expect(ask.questionBox.string == "Name the chords in this bar that have no name yet")
+        press("cmd+z", in: window)
+        #expect(ask.questionBox.string == "Half a question")
+        // Once it was changed, ⌘Z takes back that change.
+        try choose("Name chords", ask)
+        type(", please", ask)
+        press("cmd+z", in: window)
+        #expect(ask.questionBox.string == "Name the chords in this bar that have no name yet")
+    }
+
+    @Test func onlyAModelOnThisMacIsWarnedAbout() throws {
+        try setUp(.thisMac)
+        let (controller, _, ask) = try open()
+        defer { tidy(controller) }
+        #expect(ask.ideaRows.map(\.warning) == [warning, nil])
+        #expect(try ideas(ask).map(\.subtitle) == [nil, warning, nil])
+        // Another one is chosen in Settings while the song is open.
+        setting.provider = .openAI
+        #expect(ask.ideaRows.allSatisfy { $0.warning == nil })
+        #expect(try ideas(ask).allSatisfy { $0.subtitle == nil })
+    }
+
+    @Test func thereAreNoIdeasBeforeSomeoneCanAnswer() throws {
+        let (controller, _, ask) = try open()
+        defer { tidy(controller) }
+        #expect(ask.ideaRows.count == 2)
+        #expect(ask.ideaRows.allSatisfy { !isShown($0) } && !isShown(ask.ideasButton))
+        #expect(ask.ideaHeadings.allSatisfy { !isShown($0) })
+    }
+
+    /// From the top: the ideas, the questions, the line of the place, the box.
+    @Test(arguments: [AssistantProvider.openAI, .thisMac])
+    func theIdeasNeverTouchAnything(provider: AssistantProvider) throws {
+        try setUp(provider)
+        let (controller, window, ask) = try open()
+        defer { tidy(controller) }
+        for height in [900.0, 640, 480] {
+            window.setContentSize(NSSize(width: 1100, height: height))
+            window.layoutIfNeeded()
+            ask.view.layoutSubtreeIfNeeded()
+            let column: [NSView] = ask.ideaHeadings + ask.ideaRows + ask.exampleButtons
+            let frames = column.map { $0.convert($0.bounds, to: ask.view) }
+            for (upper, lower) in zip(frames, frames.dropFirst()) {
+                #expect(upper.maxY <= lower.minY, "\(height)")
+            }
+            #expect(frames.allSatisfy { $0.minX >= 0 && $0.maxX <= ask.view.bounds.width })
+            // The words of a row fit in it.
+            #expect(ask.ideaRows.allSatisfy { $0.frame.height >= $0.neededHeight })
+            ask.show(.selection(99...119))
+            ask.view.layoutSubtreeIfNeeded()
+            #expect(ask.placeLabel.frame.maxX + 8 < ask.ideasButton.frame.minX)
+            #expect(ask.ideasButton.frame.maxX <= ask.view.bounds.width - 8)
+        }
+    }
+
     @Test func whileItThinksTheSongCanBeEditedAndStopWorks() async throws {
         try setUp()
         let saved = SavedAnswers([.silence, says("Now it answers.")])

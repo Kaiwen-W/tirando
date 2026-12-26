@@ -21,6 +21,11 @@ final class AskPanelViewController: NSViewController {
     let modelLabel = NSTextField(labelWithString: "")
     let tokensLabel = NSTextField(labelWithString: "")
     private(set) var exampleButtons: [NSButton] = []
+    /// What can be asked for with one click, always there (S9.10, A).
+    let ideasButton = NSPopUpButton(frame: .zero, pullsDown: true)
+    /// The same in the empty chat, with what each does, under their headings.
+    private(set) var ideaRows: [IdeaRow] = []
+    private(set) var ideaHeadings: [NSTextField] = []
     let chatScroll = NSScrollView()
     private let box = QuestionBox()
     private let placeBackdrop = Backdrop(radius: 5) { .ask(light: 0xE0EFFF, dark: 0x1D3B60) }
@@ -29,6 +34,8 @@ final class AskPanelViewController: NSViewController {
     private let setUpLabel = NSTextField(
         wrappingLabelWithString: "Ask questions about this song. First choose who answers.")
     private var exchanges: [AskExchangeView] = []
+    /// What a question asked now is about.
+    private var placeNow = AssistantConversation.Place.wholeSong
 
     /// The song, track and bars a question is about.
     var context: (() -> AssistantSession.Context?)?
@@ -57,6 +64,7 @@ final class AskPanelViewController: NSViewController {
             button.action = #selector(exampleClicked)
             return button
         }
+        makeIdeas()
         for (button, action) in [
             (settingsButton, #selector(openSettings)), (stopButton, #selector(stopClicked)),
             (tryAgainButton, #selector(tryAgainClicked)), (newChatButton, #selector(newChat)),
@@ -89,10 +97,10 @@ final class AskPanelViewController: NSViewController {
         box.onSend = { [weak self] in self?.send() }
         box.onLeave = { [weak self] in self?.onLeave?() }
         box.onChange = { [weak self] in self?.view.needsLayout = true }
-        for button in exampleButtons { page.addSubview(button) }
+        for view in ideaHeadings + ideaRows + exampleButtons as [NSView] { page.addSubview(view) }
         for view in [
-            chatScroll, line, placeBackdrop, placeLabel, box, modelLabel, tokensLabel, setUpLabel,
-            settingsButton,
+            chatScroll, line, placeBackdrop, placeLabel, ideasButton, box, modelLabel, tokensLabel,
+            setUpLabel, settingsButton,
         ] {
             root.addSubview(view)
         }
@@ -105,6 +113,7 @@ final class AskPanelViewController: NSViewController {
     /// The cursor or the selection moved, or Ask was opened.
     func show(_ place: AssistantConversation.Place) {
         session.lookAtSettings()
+        placeNow = place
         let name = Self.name(of: place)
         guard placeLabel.stringValue != name else { return }
         placeLabel.stringValue = name
@@ -168,10 +177,15 @@ final class AskPanelViewController: NSViewController {
         }
         if isSetUp, settingsButton.superview === view { settingsButton.removeFromSuperview() }
         setUpLabel.isHidden = isSetUp
-        for view in [line, placeBackdrop, placeLabel, box, modelLabel, tokensLabel] as [NSView] {
+        for view in [
+            line, placeBackdrop, placeLabel, ideasButton, box, modelLabel, tokensLabel,
+        ] as [NSView] {
             view.isHidden = !isSetUp
         }
-        for button in exampleButtons { button.isHidden = !isSetUp || !all.isEmpty }
+        for view in ideaHeadings + ideaRows + exampleButtons as [NSView] {
+            view.isHidden = !isSetUp || !all.isEmpty
+        }
+        showWarnings()
         newChatButton.isEnabled = !all.isEmpty
         modelLabel.stringValue = session.modelLine
         modelLabel.toolTip = session.modelLine
@@ -207,6 +221,11 @@ final class AskPanelViewController: NSViewController {
             placeBackdrop.frame = NSRect(
                 x: 12, y: box.frame.minY - 7 - 18, width: placeLabel.frame.width + 10, height: 18)
             placeLabel.frame.origin = CGPoint(x: 17, y: placeBackdrop.frame.minY + 2)
+            ideasButton.sizeToFit()
+            let ideas = ideasButton.frame.size
+            ideasButton.frame.origin = CGPoint(
+                x: bounds.width - 12 - ideas.width,
+                y: (placeBackdrop.frame.midY - ideas.height / 2).rounded())
             bottom = placeBackdrop.frame.minY - 9
             line.frame = NSRect(x: 0, y: bottom, width: bounds.width, height: 1)
         } else {
@@ -238,13 +257,18 @@ final class AskPanelViewController: NSViewController {
     private func placeChat(width: CGFloat) {
         let inner = width - 24
         let heights = exchanges.map { $0.arrange(width: inner) }
-        let examples = CGFloat(exampleButtons.count) * 35 - 6
+        let ideas = exchanges.isEmpty ? arrangeIdeas(width: inner) : 0
+        let examples = ideas + CGFloat(exampleButtons.count) * 35 - 6
         let content =
             exchanges.isEmpty
             ? examples : heights.reduce(0, +) + CGFloat(heights.count - 1) * 14
         let height = max(chatScroll.contentSize.height, content + 13)
         page.frame = NSRect(x: 0, y: 0, width: width, height: height)
         var y = height - 8 - content
+        if exchanges.isEmpty {
+            for view in ideaHeadings + ideaRows as [NSView] { view.frame.origin.y += y }
+            y += ideas
+        }
         for button in exampleButtons where exchanges.isEmpty {
             button.frame = NSRect(x: 12, y: y, width: inner, height: 29)
             y += 35
@@ -269,6 +293,76 @@ final class AskPanelViewController: NSViewController {
         let most = max(0, page.frame.height - chatScroll.contentView.bounds.height)
         chatScroll.contentView.scroll(to: CGPoint(x: 0, y: min(max(0, y), most)))
         chatScroll.reflectScrolledClipView(chatScroll.contentView)
+    }
+
+    // MARK: Ideas
+
+    private func makeIdeas() {
+        ideasButton.controlSize = .small
+        ideasButton.font = .systemFont(ofSize: 11.5)
+        ideasButton.refusesFirstResponder = true
+        ideasButton.toolTip = "Requests that are ready to use: each is put in the box"
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Ideas", action: nil, keyEquivalent: "")
+        for (index, group) in AssistantExtra.Group.allCases.enumerated() {
+            let heading = NSTextField(labelWithString: group.title)
+            heading.font = .systemFont(ofSize: 11, weight: .semibold)
+            heading.textColor = .tertiaryLabelColor
+            ideaHeadings.append(heading)
+            if index > 0 { menu.addItem(.separator()) }
+            menu.addItem(.sectionHeader(title: group.title))
+            for extra in group.extras {
+                let row = IdeaRow(extra)
+                row.target = self
+                row.action = #selector(ideaClicked)
+                ideaRows.append(row)
+                let item = NSMenuItem(
+                    title: extra.title, action: #selector(ideaChosen), keyEquivalent: "")
+                item.target = self
+                item.image = extra.icon
+                item.representedObject = extra
+                item.toolTip = extra.explanation
+                menu.addItem(item)
+            }
+        }
+        ideasButton.menu = menu
+    }
+
+    private func showWarnings() {
+        for row in ideaRows { row.warning = row.extra.warning(isLocal: session.isLocal) }
+        for item in ideasButton.menu?.items ?? [] {
+            guard let extra = item.representedObject as? AssistantExtra else { continue }
+            item.subtitle = extra.warning(isLocal: session.isLocal)
+        }
+    }
+
+    /// Places them from 0 down, and gives their height with the room under them.
+    private func arrangeIdeas(width: CGFloat) -> CGFloat {
+        var y: CGFloat = 0
+        for (heading, group) in zip(ideaHeadings, AssistantExtra.Group.allCases) {
+            heading.sizeToFit()
+            heading.frame.origin = CGPoint(x: 18, y: y)
+            y += 17
+            for row in ideaRows where row.extra.group == group {
+                row.frame = NSRect(x: 12, y: y, width: width, height: 0)
+                row.frame.size.height = row.neededHeight
+                y = row.frame.maxY
+            }
+            y += 7
+        }
+        return y + 3
+    }
+
+    @objc private func ideaClicked(_ sender: IdeaRow) { ask(for: sender.extra) }
+
+    @objc private func ideaChosen(_ sender: NSMenuItem) {
+        if let extra = sender.representedObject as? AssistantExtra { ask(for: extra) }
+    }
+
+    /// Only fills in the box, so it can be changed first (1b).
+    private func ask(for extra: AssistantExtra) {
+        box.fill(with: extra.request(for: placeNow))
+        focus()
     }
 
     // MARK: Buttons and keys

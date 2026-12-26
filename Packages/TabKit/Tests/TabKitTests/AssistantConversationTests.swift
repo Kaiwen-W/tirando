@@ -250,6 +250,92 @@ import Testing
         #expect(await saved.sent.last?.contains("Yes.") == true)
     }
 
+    // MARK: A fingering
+
+    /// Three bars with one fretted note each; the first is held into the second.
+    private func shortSong() -> Song {
+        var song = Song.blank()
+        var next = song.measureHeaders[0]
+        (next.numerator, next.denominator, next.beams, next.keyChange) = (nil, nil, [], nil)
+        song.measureHeaders += [next, next]
+        func note(_ string: Int, _ fret: Int8, kind: UInt8 = 1) -> Note {
+            Note(string: string, value: NoteValue(kind: kind, fret: fret), dynamic: 5)
+        }
+        func bar(_ melody: [Note], _ thumb: [Note]) -> Measure {
+            Measure(
+                voices: [melody, thumb].map { notes in
+                    Voice(beats: [Beat(status: notes.isEmpty ? 2 : nil, duration: -2, notes: notes)]
+                    )
+                }, lineBreak: 0)
+        }
+        song.tracks[0].measures = [
+            bar([note(1, 3)], []), bar([note(1, 0, kind: 2)], [note(5, 2)]), bar([note(2, 3)], []),
+        ]
+        return song
+    }
+
+    private func fingering(_ bar: Int, _ value: String) -> String {
+        #"{"op": "set_fingering", "from_bar": \#(bar), "value": "\#(value)"}"#
+    }
+
+    /// Bars of the selection that were left out go back to the AI, once.
+    @Test func aFingeringCoversTheChosenBars() async throws {
+        let saved = SavedAnswers([
+            edits(fingering(1, "@1 e3=3")), says("Done."),
+            edits(fingering(2, "@1 A2=1") + "," + fingering(3, "@1 B3=2")), says("All done."),
+        ])
+        let reply = try await conversation(saved).ask(
+            "Suggest a fingering for these bars", about: .selection(0...2), song: shortSong())
+        #expect(await saved.requests.count == 4)
+        let sent = try #require(await saved.lastMessages.last)
+        #expect(sent.contains("bars 2–3") && sent.contains("without a finger"), "\(sent)")
+        #expect(reply.said == "All done." && reply.notes.isEmpty)
+        let after = try #require(reply.proposal?.after)
+        #expect(AssistantTools.unfingeredBars(in: after, track: 0, of: 0..<3).isEmpty)
+    }
+
+    @Test func aFingeringThatStaysUnfinishedSaysSo() async throws {
+        let saved = SavedAnswers([edits(fingering(1, "@1 e3=3")), says("Done.")])
+        let reply = try await conversation(saved).ask(
+            "Suggest a fingering", about: .wholeSong, song: shortSong())
+        #expect(await saved.requests.count == 3)
+        #expect(reply.proposal != nil)
+        #expect(reply.notes == ["Bars 2–3 still have notes without a finger."])
+    }
+
+    /// Asked about other bars than the ones the cursor is in, or about one note.
+    @Test func aFingeringElsewhereIsLeftAlone() async throws {
+        let saved = SavedAnswers([edits(fingering(3, "@1 B3=2")), says("Done.")])
+        let reply = try await conversation(saved).ask(
+            "Finger bar 3", about: .cursor(bar: 0), song: shortSong())
+        #expect(await saved.requests.count == 2)
+        #expect(reply.proposal != nil && reply.notes.isEmpty)
+        let one = SavedAnswers([
+            edits(
+                #"{"op": "set_finger", "from_bar": 1, "beats": [1], "voice": "melody", "value": 3}"#
+            ), says("Done."),
+        ])
+        let other = try await conversation(one).ask(
+            "Finger 3 here", about: .selection(0...2), song: shortSong())
+        #expect(await one.requests.count == 2)
+        #expect(other.proposal != nil && other.notes.isEmpty)
+    }
+
+    /// Two commands that don't fit together, in two calls, never reach the player.
+    @Test func aFingerInTwoPlacesGoesBack() async throws {
+        let saved = SavedAnswers([
+            edits(fingering(2, "@1 A2=1")), edits(fingering(1, "@1 e3=1")), says("Done."),
+            edits(fingering(1, "@1 e3=3")), says("Right now."),
+        ])
+        let reply = try await conversation(saved).ask(
+            "Suggest a fingering", about: .selection(0...1), song: shortSong())
+        #expect(await saved.requests.count == 5)
+        let sent = try #require(await saved.lastMessages.last)
+        #expect(sent.contains("can't be shown your change yet"), "\(sent)")
+        #expect(sent.contains("finger 1 is on e3 and A2"), "\(sent)")
+        #expect(reply.said == "Right now." && reply.proposal != nil && reply.notes.isEmpty)
+    }
+
     @Test func aModelOnThisMac() async throws {
         var song = try softSpot()
         let saved = SavedAnswers([edits(thump), says("Done.")])
@@ -334,6 +420,29 @@ import Testing
         for word in ["letRing", "set_loudness", "set_finger"] {
             #expect(!reminders.contains(word), "\(word)")
         }
+    }
+
+    /// Qwen4 names chords after their bass alone, so it gets names worked out by the app (S9.10).
+    @Test func onlyALocalModelGetsChordNamesToStartFrom() async throws {
+        var song = try softSpot()
+        // Either voice may hold the name.
+        for voice in song.tracks[0].measures[0].voices.indices {
+            for beat in song.tracks[0].measures[0].voices[voice].beats.indices {
+                song.tracks[0].measures[0].voices[voice].beats[beat].chord = nil
+                song.tracks[0].measures[0].voices[voice].beats[beat].text = nil
+            }
+        }
+        let place = AssistantConversation.Place.selection(0...3)
+        let words = "worked out from the notes"
+        let online = SavedAnswers([says("Yes.")])
+        _ = try await conversation(online).ask("Name them", about: place, song: song)
+        #expect(!(try #require(await online.sent.first)).contains(words))
+        let local = SavedAnswers([says("Yes.")])
+        let service = AssistantService.thisMac(try LocalAddress("http://localhost:1234"))
+        _ = try await conversation(local, service: service).ask(
+            "Name them", about: place, song: song)
+        let sent = try #require(await local.sent.first)
+        #expect(sent.contains(words) && sent.contains("bar 1 G"), "\(sent.suffix(1500))")
     }
 
     @Test func aToolCallIsRunAndAnswered() async throws {

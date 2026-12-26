@@ -39,8 +39,9 @@ struct AssistantCommand: Decodable, Equatable {
     static let names = [
         "set_note", "remove_note", "hold_note", "set_length", "make_rest", "delete_beat",
         "insert_rest", "ring_on", "add_mark", "remove_mark", "set_loudness", "set_finger",
-        "set_chord", "set_lyrics", "set_section", "set_tempo", "set_time_signature", "set_key",
-        "set_feel", "insert_bars", "delete_bars", "copy_bars", "set_capo", "set_tuning",
+        "set_fingering", "set_chord", "set_lyrics", "set_section", "set_tempo",
+        "set_time_signature", "set_key", "set_feel", "insert_bars", "delete_bars", "copy_bars",
+        "set_capo", "set_tuning",
     ]
 }
 
@@ -80,6 +81,8 @@ struct AssistantCommandRunner {
     }
 
     var editor: NoteEditor
+    /// Bars that `set_fingering` did.
+    private(set) var fingered: Set<Int> = []
 
     init(song: Song, track: Int) { editor = NoteEditor(song: song, track: track) }
 
@@ -117,13 +120,71 @@ struct AssistantCommandRunner {
             }
             return
         }
+        if case .fingering(let text) = work.action {
+            let parts = editor.fingeringForms(inBars: bars, voice: work.voice)
+            let forms = parts.map { "bar \($0.bar + 1): \($0.form)" }.joined(separator: " | ")
+            guard !text.trimmed.isEmpty else {
+                guard let first = parts.first else {
+                    tally.remarks.append("there are no fretted notes")
+                    return
+                }
+                // Written out, as weaker models copy what they are shown.
+                let voice = command.voice.map { "\"\($0)\"" } ?? "null"
+                tally.remarks.append(
+                    "fill in a finger (1 2 3 4) for every ?, one command for each bar, like "
+                        + "{\"op\": \"set_fingering\", \"from_bar\": \(first.bar + 1), "
+                        + "\"to_bar\": \(first.bar + 1), \"voice\": \(voice), "
+                        + "\"value\": \"\(first.form)\"}. Of fingers held together, 1 and 2, 2 and 3 "
+                        + "or 3 and 4 reach 2 frets apart, 1 and 3 or 2 and 4 reach 3, 1 and 4 "
+                        + "reach 4, and a higher finger is never on a lower fret. \(forms)")
+                return
+            }
+            let fingering: WrittenFingering
+            do { fingering = try WrittenFingering(text) } catch {
+                throw forms.isEmpty
+                    ? error : AssistantRefusal("\(error); fill in every ?: \(forms)")
+            }
+            for bar in bars {
+                let before = editor.song
+                if let problem = editor.set(fingering, inBar: bar, voice: work.voice) {
+                    tally.refused.append("bar \(bar + 1) \(problem)")
+                    continue
+                }
+                fingered.insert(bar)
+                if before == editor.song { tally.alreadySo += 1 } else { tally.done += 1 }
+            }
+            return
+        }
         if case .loudness(let loudness) = work.action, command.beats?.isEmpty != false {
             return try set(loudness, work, inBars: bars, &tally)
         }
-        let places = Array(Set(command.beats ?? [])).sorted()
+        var places = Array(Set(command.beats ?? [])).sorted()
+        if case .chord(let name) = work.action {
+            if let list = try WrittenChords(reading: name) {
+                return try set(list, work, inBars: bars, &tally)
+            }
+            // A name without a beat is for the start of the bar.
+            if places.isEmpty, !name.isEmpty { places = [1] }
+        }
         guard !places.isEmpty else { throw AssistantRefusal("say which beats") }
         let wanted = try fitting(places, in: bars, &tally)
         for bar in bars { run(work, inBar: bar, at: wanted[bar] ?? [], &tally) }
+    }
+
+    private mutating func set(
+        _ list: WrittenChords, _ work: Work, inBars bars: ClosedRange<Int>, _ tally: inout Tally
+    ) throws(AssistantRefusal) {
+        if let outside = list.items.first(where: { !bars.contains($0.bar) }) {
+            throw AssistantRefusal("bar \(outside.bar + 1) isn't in from_bar to to_bar")
+        }
+        for item in list.items {
+            var one = work
+            one.action = .chord(item.name)
+            do throws(AssistantRefusal) {
+                _ = try fitting([item.place], in: item.bar...item.bar, &tally)
+                run(one, inBar: item.bar, at: [item.place], &tally)
+            } catch { tally.refused.append("\(error)") }
+        }
     }
 
     /// The bars a command names, from 0.
@@ -191,8 +252,14 @@ struct AssistantCommandRunner {
             for place in places {
                 let before = editor
                 do {
+                    let old = chordName(inBar: bar, at: place)
                     try run(work, inBar: bar, at: place)
                     count(before.song, editor.song)
+                    if case .chord(let name) = work.action, !name.isEmpty, let old, old != name {
+                        tally.remarks.append(
+                            "bar \(bar + 1) beat \(Self.number(place)) already had the name "
+                                + "“\(old)”, which is gone now")
+                    }
                 } catch {
                     // It may have been half done.
                     editor = before
@@ -291,8 +358,13 @@ struct AssistantCommandRunner {
         case .loudness(let loudness):
             try set(loudness, work, inBar: bar, at: place)
         case .finger(let finger):
-            try editor.set(
-                finger, string: work.string, at: beat(for: work, inBar: bar, at: place))
+            let beat = try beat(for: work, inBar: bar, at: place)
+            try editor.set(finger, string: work.string, at: beat)
+            if finger?.hand == .left,
+                let problem = editor.fretting(problemAt: beat, string: work.string)
+            {
+                throw AssistantRefusal(problem)
+            }
         case .chord(let name):
             let cursor =
                 start(of: work, inBar: bar, at: place).map { editor.cursor(at: $0, string: 1) }
@@ -317,8 +389,16 @@ struct AssistantCommandRunner {
                 return
             }
             try check(editor.makeRest(at: editor.cursor(at: beat, string: 1)))
-        case .setLength, .deleteBeat, .insertRest, .ringOn: break
+        case .setLength, .deleteBeat, .insertRest, .ringOn, .fingering: break
         }
+    }
+
+    /// Either voice may have it.
+    private func chordName(inBar bar: Int, at place: Double) -> String? {
+        [0, 1].lazy.compactMap { voice in
+            index(ofBeatAt: place, inBar: bar, voice: voice)
+                .flatMap { editor.beats(inBar: bar, voice: voice)[$0].chordName }
+        }.first
     }
 
     /// Commands after which later beats start elsewhere. Returns what went with a beat.
@@ -463,6 +543,8 @@ extension AssistantCommandRunner {
             case loudness(Loudness)
             /// nil takes both hands' fingers off.
             case finger(Finger?)
+            /// As written, or empty to be given the notes.
+            case fingering(String)
             case chord(String)
             case hit(GuitarHit, Bool)
 
@@ -523,6 +605,7 @@ extension AssistantCommandRunner {
             case "set_finger":
                 let name = try needed(command.value?.text, "value").trimmed
                 action = .finger(name.isEmpty ? nil : try Finger(reading: name))
+            case "set_fingering": action = .fingering(command.value?.text ?? "")
             case "set_chord": action = .chord(try needed(command.value?.text, "value").trimmed)
             default:
                 throw AssistantRefusal(

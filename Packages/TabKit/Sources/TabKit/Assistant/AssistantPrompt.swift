@@ -93,6 +93,13 @@ enum AssistantPrompt {
         - Simplifying means easier to play but still clearly the same music: keep the main melody \
         notes and the bass, with fewer notes and smaller stretches.
         - A thump needs a beat to sit on.
+        - A chord's name goes on the beat where the chord starts, with its bass when that isn't \
+        the root: Bm/F#. Keep the names that are there unless the player asks for others.
+        - For a fingering use set_fingering: every fretted note gets a finger, open strings none. \
+        A finger stays on its fret while its note is held, so it can't take another \
+        fret meanwhile; at the same fret one finger can lie across the strings. Choose what is \
+        easiest to play: one finger for each fret in a position, the same finger for a slide, \
+        and fingers that can stay down from one chord to the next.
         - If the tool refuses something, read why and try again. Check the result it sends back \
         before you finish.
         - Finish with one to three plain sentences for the player: what changed and what you \
@@ -132,6 +139,9 @@ enum AssistantPrompt {
                 hammer), artificialHarmonic, tappedHarmonic (value 12, 7 or 5 frets above). \
                 set_loudness (ppp to fff, or +1, -1 for a step; beats [] for every note), \
                 set_finger (1-4 or T of the fretting hand, p i m a of the picking hand; string), \
+                set_fingering (the fretting hand's fingers for whole bars, beats []: first with \
+                value null, which sends back the fretted notes with a ? each; then one command for \
+                each bar, whose value is that bar's notes with 1-4 or T for every ?), \
                 set_chord (its name). For bars, with beats []: set_section (its name), set_lyrics \
                 (the bars' words, written as after "words:"), set_tempo (bpm), set_time_signature \
                 (3/4), set_key (of the shapes: Em), set_feel (straight, swungQuavers, \
@@ -186,6 +196,7 @@ enum AssistantPrompt {
                               "remove_mark",
                               "set_loudness",
                               "set_finger",
+                              "set_fingering",
                               "set_chord",
                               "set_lyrics",
                               "set_section",

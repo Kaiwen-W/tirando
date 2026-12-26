@@ -74,7 +74,7 @@ extension AssistantCommandTests {
         "toggle": ["add_mark", "remove_mark", "hold_note"], "setBend": ["add_mark"],
         "setHarmonic": ["add_mark"], "setGrace": ["add_mark"],
         "toggleThump": ["add_mark", "remove_mark"], "toggleHit": ["add_mark", "remove_mark"],
-        "toggleFinger": ["set_finger"],
+        "toggleFinger": ["set_finger", "set_fingering"],
         "setDynamic": ["set_loudness"], "changeLoudness": ["set_loudness"],
         "setChordName": ["set_chord"], "setLyrics": ["set_lyrics"],
         "insertBar": ["insert_bars"], "deleteBar": ["delete_bars"], "paste": ["copy_bars"],
@@ -126,7 +126,7 @@ extension AssistantCommandTests {
     }
 
     @Test func theToolOffersWhatThereIs() throws {
-        #expect(offered.count == 24)
+        #expect(offered.count == 25)
         for op in offered {
             #expect(!edit(four, command(op, beats: [1])).text.contains("no command"), "\(op)")
         }
@@ -154,6 +154,13 @@ extension AssistantCommandTests {
             (
                 ["op": "set_finger", "beats": [1], "string": "A", "value": "p"],
                 "picking finger p added to fret 3 on the A string"
+            ),
+            (
+                [
+                    "op": "set_fingering",
+                    "value": "@1 e3=4 A3=3 E3=2; @2 e5=4; @3 e7=1; @4 e8=2",
+                ],
+                "fingering changed on 6 notes"
             ),
             (
                 [

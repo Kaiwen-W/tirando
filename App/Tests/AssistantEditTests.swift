@@ -268,6 +268,48 @@ import Testing
         #expect(one.score.tempoLabel.stringValue == tempo)
     }
 
+    /// The tab usually hides fingers (S9.10): the proposal shows them, and so does the tab once
+    /// they are kept, as when one is marked by hand.
+    @Test func aFingeringIsSeenBeforeAndAfterKeep() async throws {
+        let fingering = [
+            Answers.edits(
+                #"""
+                {"op": "set_fingering", "from_bar": 2, "value": "@1 e3=3 E3=2; @1.5 e5=4; @2.5 e2=2 E2=1; @3 B2=1 D4=4; @3.5 B3=2 G4=3; @4.5 E2=1"}
+                """#),
+            Answers.says("Second position."),
+        ]
+        defer { TechniqueSetting.shared.showTabFingering = false }
+        func shown(_ layout: TabLayout) -> Int {
+            layout.lines.flatMap(\.techniques.fingers).count
+        }
+        let one = try AssistantWindow(fingering + fingering)
+        defer { one.tidy() }
+        #expect(!TechniqueSetting.shared.showTabFingering)
+        await one.ask("Suggest a fingering for bar 2")
+        #expect(one.comparison.summary == "Bar 2: fingering changed on 10 notes")
+        #expect(shown(one.comparison.layoutShown) == 10)
+        #expect(one.comparison.marksShown.boxes.allSatisfy { $0.kind == .finger })
+        #expect(shown(one.score.scoreView.layout) == 0)
+
+        one.comparison.discardButton.performClick(nil)
+        #expect(!TechniqueSetting.shared.showTabFingering)
+        await one.ask("Again")
+        try #require(one.comparison.isOpen)
+        one.comparison.keepButton.performClick(nil)
+        #expect(TechniqueSetting.shared.showTabFingering)
+        #expect(shown(one.score.scoreView.layout) == 10)
+    }
+
+    /// Any other edit leaves the tab's look alone.
+    @Test func keepingSomethingElseShowsNoFingers() async throws {
+        let one = try AssistantWindow(ringing)
+        defer { one.tidy() }
+        await one.ask("Make the bass ring on")
+        #expect(!one.comparison.look.style.showTabFingering)
+        one.comparison.keepButton.performClick(nil)
+        #expect(!TechniqueSetting.shared.showTabFingering)
+    }
+
     @Test func discardLeavesTheSongEqual() async throws {
         let one = try AssistantWindow(ringing)
         defer { one.tidy() }
