@@ -1,7 +1,7 @@
 # Tirando handoff · 27 December 2026 (M9 done)
 
 ## 1. Goal
-M9, AI assistant ([plan](plans/ai-assistant/plan.md)): done, S9.1 to S9.15. No next milestone is planned.
+M9, AI assistant ([plan](plans/ai-assistant/plan.md)): done, S9.1 to S9.16. No next milestone is planned.
 
 ## 2. Status
 S9.13 was finished on 27 December, without Ollama (the user's choice). They tried the four requests in the installed app, and they worked.
@@ -16,7 +16,7 @@ S9.13 was finished on 27 December, without Ollama (the user's choice). They trie
   - `scripts/ai-check.py`: `intro`, `variation`, `judge_music`. Tests, README, AGENTS.md (one command line), plan, tested-prompt and progress.md go with it.
 
 ## 4. In progress
-Nothing. S9.14 (`f20db44`) and S9.15 (`72e5530`) are pushed and in the installed app (27 December, 13:35).
+Nothing. S9.16, three small fixes the user asked for (plan and progress.md, S9.16), was committed, pushed and installed on 27 December.
 
 ## 5. Verification
 - `scripts/check.sh` on S9.12: **`ALL CHECKS PASSED`**. Engine: 942 tests in 64 suites. App: 483 passed, 0 failed, 0 skipped (462 tests). Log: `out/s912/check-commit.log`.
@@ -42,12 +42,12 @@ Nothing. S9.14 (`f20db44`) and S9.15 (`72e5530`) are pushed and in the installed
 ## 8. Gotchas
 - `references/` and `.vscode/` are the user's and stay untracked: `git add -A -- . ':!.vscode' ':!references'`.
 - The user doesn't read Swift: plain English. UI changes start with mockups made by Sonnet, and only what they picked is built.
-- Test key: Keychain service `tirando-spike`, account `openai`, passed on as `OPENAI_API_KEY`. The key saved in Tirando itself is the user's own and hasn't been used for checks.
+- Test key: removed from the Keychain on 27 December, as the user asked. A paid check needs a new one, saved with `out/s96/save-key.sh` (service `tirando-spike`, account `openai`) and passed on as `OPENAI_API_KEY`. The key saved in Tirando itself is the user's own and hasn't been used for checks.
 - `ai-check.py` holds back $0.15 for each question under way, so it stops before the limit is reached.
 - Quick loops (git-ignored): `out/s97/e.sh <Suite>…` (engine), `out/s97/t.sh <Suite>…` (app). Add `</dev/null` to commands; `ls` is aliased, use `/bin/ls`. Never run two xcodebuild builds at once.
-- In the pictures the chat says "Bar 1" under the question: they are staged with `--ask`, which leaves the cursor there.
-- Known and left alone: a removed note is squeezed in between its neighbours in the comparison (bar 10 in `variation-light.png`). The user was told, and offered more room.
-- `~/Applications/Tirando.app` was built on 27 December at 13:35, with everything of M9.
+- In the pictures the chat says "Bar 1" under the question: they are staged with `--ask`, which leaves the cursor there. A saved chat with `"about": "bars 9-12"` selects those first.
+- Known and left alone: in the comparison a red "rings no more" line can cross the next number on its string.
+- `~/Applications/Tirando.app` was built on 27 December at 15:42, with everything up to S9.16.
 - LM Studio: Qwen4 is unloaded and the server stopped, as before S9.13. App tests may close the user's open Tirando (not certain): run them when it is closed.
 
 ## 9. Next steps
@@ -55,4 +55,4 @@ Nothing. S9.14 (`f20db44`) and S9.15 (`72e5530`) are pushed and in the installed
 2. Optional, if they want it: one paid question to compare the cost shown with OpenAI's usage page.
 
 ## 10. Questions for the user
-- Remove the test key from the Keychain (`tirando-spike`)? Recommended: yes, as M9 is done.
+- None.

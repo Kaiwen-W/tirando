@@ -177,6 +177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         else {
             throw ScreenshotError.noWindow
         }
+        // As sharp as this Mac can draw it, whichever display the window would open on.
+        if let screen = NSScreen.screens.max(by: { $0.backingScaleFactor < $1.backingScaleFactor })
+        {
+            window.setFrameOrigin(screen.visibleFrame.origin)
+        }
         window.layoutIfNeeded()
         controller.score.animatesScrolling = false
         if let style = options.rhythm {

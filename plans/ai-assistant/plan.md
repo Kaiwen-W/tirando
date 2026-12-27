@@ -345,6 +345,15 @@ Asked for by the user on 2026-12-27. Extends R1. Begins with [mockups](https://c
 - Tests first: app `AskWholeSongTests`
 - Prove: `scripts/test-app.sh` · light and dark screenshots
 
+### S9.16 Three small fixes (UI)
+Asked for by the user on 2026-12-27, from a list of leftovers.
+- [x] With the whole song chosen, the third example reads "How should I practise this song?".
+- [x] In the before/after view a removed note no longer touches its neighbours. Began with [mockups](https://claude.ai/artifact/QKmrg3rSehcsorARFzi43Y) (R16; `out/s916/removed-notes-designs.html`). Picked by the user on 2026-12-27: A, "a place of its own".
+- [x] The README shows the assistant, light and dark. Made last, so that it shows the new look.
+- Not picked by the user: keeping app tests apart from the installed app. Until then: app tests only while Tirando is closed.
+- Tests first: app `AskWholeSongTests`; engine `ChangeMarksTests`
+- Prove: `scripts/check.sh` · light and dark screenshots
+
 ## 7. Risks, migration and rollback
 
 | Risk | How it's handled |

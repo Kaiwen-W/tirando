@@ -5,10 +5,15 @@ import TabKit
 /// newest at the bottom, with the box for the next question under it. Nothing is sent until Return.
 final class AskPanelViewController: NSViewController, NSPopoverDelegate {
     static let width: CGFloat = 340
-    static let examples = [
-        "Why is this chord progression used?", "What key is this in?",
-        "How should I practise this bar?",
-    ]
+    static let examples = examples(wholeSong: false)
+
+    /// The last one is about what the label says.
+    static func examples(wholeSong: Bool) -> [String] {
+        [
+            "Why is this chord progression used?", "What key is this in?",
+            "How should I practise this \(wholeSong ? "song" : "bar")?",
+        ]
+    }
 
     let session: AssistantSession
     var questionBox: NSTextView { box.textView }
@@ -169,6 +174,9 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
         let bars = name.prefix(1).lowercased() + name.dropFirst()
         useBarButton.title = "Use \(bars)"
         wholeSongButton.setAccessibilityLabel("Ask about the whole song, not \(bars)")
+        for (button, question) in zip(exampleButtons, Self.examples(wholeSong: isWholeSong)) {
+            button.title = question
+        }
     }
 
     /// What a question asked now would be sent with.

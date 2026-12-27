@@ -384,7 +384,8 @@ final class ComparisonView: NSView {
             song: side == .before ? edit.proposal.before : edit.proposal.after, track: edit.track,
             width: max(100, (width - Page.margin * 2) / scale),
             style: look.style.forChanges(showing: changes),
-            rhythm: look.rhythm, bars: changes.shownBars(side))
+            rhythm: look.rhythm, bars: changes.shownBars(side),
+            removed: changes.removedNumbers(side))
         let marks = ChangeMarks(changes, on: layout, side: side)
         page.emptyText =
             !layout.lines.isEmpty

@@ -76,7 +76,14 @@ Every technique is also in the menus, with its shortcut.
 
 ## AI assistant
 
-> **Being built.** You can ask questions about the open song, and ask for changes to its notes, lengths, marks and hits, loudness, fingers, chord names and lyrics, and to its bars, sections, repeats, tempo, time signature, key, capo and tuning.
+You can ask questions about the open song, and ask for changes to its notes, lengths, marks and hits, loudness, fingers, chord names and lyrics, and to its bars, sections, repeats, tempo, time signature, key, capo and tuning.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/tirando-ask-dark.png">
+    <img src="docs/tirando-ask-light.png" alt="Ask beside the tab: a variation of bars 9 to 12, with every changed note marked, and buttons to switch between Before and After, play, discard or keep it" width="900">
+  </picture>
+</p>
 
 Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. To ask about the whole song, click the × beside the bar, or press Backspace in the empty question box; the next click or move in the tab names a bar again. Its answers can be wrong.
 

@@ -43,8 +43,8 @@ public struct TabLayout: Sendable, Equatable {
         public var left: CGFloat
         public var right: CGFloat
         public var notes: [NoteMark]
-        /// Every moment a beat starts in either voice, left to right, and where its numbers are
-        /// centred. An empty bar has one, at its start.
+        /// Every moment a beat starts in either voice (or a removed number stands), left to right,
+        /// and where its numbers are centred. An empty bar has one, at its start.
         public var moments: [Moment] = []
 
         /// How long the bar should last, in ticks.
@@ -116,6 +116,16 @@ public struct TabLayout: Sendable, Equatable {
         public var box: CGRect?
     }
 
+    /// A number the song doesn't have any more, which is drawn over the tab with a box and a −
+    /// (ChangeMarks.swift). The layout only keeps a place free for it.
+    public struct RemovedNumber: Sendable, Equatable {
+        /// Ticks from the bar's start.
+        public var tick: Int
+        /// 1 = highest.
+        public var string: Int
+        public var text: String
+    }
+
     public var width: CGFloat
     public var style: TabStyle
     public var lines: [Line] = []
@@ -123,10 +133,12 @@ public struct TabLayout: Sendable, Equatable {
     /// Lays out track `track` of `song` in lines `width` points wide, with rhythm drawn in
     /// `rhythm`'s style (none when nil). `warningRows` asks for room above some bars (0-based),
     /// in points, for words or a ruler about bars that don't add up. `bars` lays out only those
-    /// (0-based, in order): bars that aren't neighbours go on lines of their own.
+    /// (0-based, in order): bars that aren't neighbours go on lines of their own. `removed` keeps
+    /// room for numbers that went, by bar.
     public init(
         song: Song, track: Int, width: CGFloat, style: TabStyle = .standard,
-        rhythm: RhythmStyle? = nil, warningRows: [Int: CGFloat] = [:], bars: [Int]? = nil
+        rhythm: RhythmStyle? = nil, warningRows: [Int: CGFloat] = [:], bars: [Int]? = nil,
+        removed: [Int: [RemovedNumber]] = [:]
     ) {
         self.width = width
         self.style = style
@@ -137,7 +149,7 @@ public struct TabLayout: Sendable, Equatable {
             rhythm: style.showNotation ? nil : rhythm,
             words: song.lyricWords(track: track), warningRows: warningRows,
             notation: style.showNotation ? StaffNotes(song: song, track: track) : nil)
-        lines = builder.lines(width: width, only: bars)
+        lines = builder.lines(width: width, only: bars, removed: removed)
     }
 
     public var height: CGFloat { lines.last.map { $0.top + $0.height } ?? 0 }
@@ -262,6 +274,9 @@ struct LayoutBuilder {
     let words: [Int: [LyricWord]]
     /// The dynamic letters by bar (DynamicsLayout.swift).
     let dynamicMarks: [Int: DynamicMark]
+    /// Beside a removed number, on top of the usual gap: for its box, the sign outside the corner
+    /// and the box of the number next to it.
+    private let removedNumberRoom: CGFloat = 8.5
     private var widths: [String: CGFloat] = [:]
     private var touchWidths: [String: CGFloat] = [:]
 
@@ -284,7 +299,10 @@ struct LayoutBuilder {
         stringCount = track.openStrings.count
     }
 
-    mutating func lines(width: CGFloat, only wanted: [Int]? = nil) -> [TabLayout.Line] {
+    mutating func lines(
+        width: CGFloat, only wanted: [Int]? = nil,
+        removed: [Int: [TabLayout.RemovedNumber]] = [:]
+    ) -> [TabLayout.Line] {
         guard stringCount > 0 else { return [] }
         let frets = track.resolvedFrets()
         let count = min(song.measureHeaders.count, track.measures.count)
@@ -293,7 +311,8 @@ struct LayoutBuilder {
         // The staff also draws what arrives from the line before.
         let arriving = Dictionary(grouping: allLinks, by: \.to.bar)
         var bars = (0..<count).map {
-            measure(bar: $0, frets: frets[$0], links: links[$0] ?? [])
+            measure(
+                bar: $0, frets: frets[$0], links: links[$0] ?? [], removed: removed[$0] ?? [])
         }
         let plans = barPlans(count: count)
         for (index, plan) in plans.enumerated() {
@@ -333,7 +352,7 @@ struct LayoutBuilder {
     /// The bar's columns: every moment a beat starts, in either voice. Held (tied) notes are not
     /// drawn; where both voices play the same string at once, voice 1's note is shown.
     private mutating func measure(
-        bar index: Int, frets: [[[Int]]], links: [Link]
+        bar index: Int, frets: [[[Int]]], links: [Link], removed: [TabLayout.RemovedNumber]
     ) -> MeasuredBar {
         let signature = song.timeSignature(ofBar: index)
         let barDuration = Int(signature.numerator) * 3840 / max(1, Int(signature.denominator))
@@ -388,6 +407,17 @@ struct LayoutBuilder {
                 tick += beat.ticks
             }
             voices.append(beats)
+        }
+        // A number that went stands where it stood, clear of the boxes and signs beside it.
+        for number in removed
+        where number.tick < barDuration && notesByTick[number.tick]?[number.string] == nil {
+            notesByTick[number.tick] = notesByTick[number.tick] ?? [:]
+            let known = room[number.tick] ?? (0, 0, 0)
+            room[number.tick] = (
+                max(known.before, number.tick == 0 ? 0 : removedNumberRoom),
+                max(known.after, removedNumberRoom),
+                max(known.label, fretWidth(number.text))
+            )
         }
         let ticks = notesByTick.keys.sorted()
         var columns: [[MeasuredBar.Note]] = []

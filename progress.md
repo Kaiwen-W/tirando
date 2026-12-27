@@ -235,7 +235,7 @@ _Last updated: 2026-12-27_
 - S7.5 (C; approved 2026-12-23): Tab Editor › Settings… (⌘,). `SettingsWindowController`, `AppearanceTile`, `FolderPopUp` (shared with the export box), `Song.sample()`, `ExportSetting.didChange`. Red first: `out/s75/red/`. 658 engine and 340 app tests pass; `scripts/check.sh`: `ALL CHECKS PASSED`.
 
 ## Next
-- **M9, the AI assistant, is done** (S9.1–S9.15, 2026-12-27). Nothing is planned after it; ask the user what comes next. Still theirs to decide: removing the test key from the Keychain (`tirando-spike`).
+- **M9, the AI assistant, is done** (S9.1–S9.15, 2026-12-27), and three small fixes after it (S9.16). Nothing else is planned; ask the user what comes next. The test key (`tirando-spike`) was removed from the Keychain on 2026-12-27, as the user asked; a paid check needs a new one.
 - M9's spike (its folder with the runner and sound clips, its branch, and its test key in the Keychain) was deleted on 2026-12-25, as the user asked. What it showed is in the plan, §4, and in `tested-prompt.md`.
 - The user listened to the spike's before and after clips (thumps, ring on, simplify) and they sound right (2026-12-24), so S9.2 and S9.4 keep those rules.
 - Your checks for M8 in the installed app, on a copy of a song: ⇧, and ⇧. on the real keyboard; swing on a few bars and the Swing slider, by ear; ⇧W then K, G or N on a note, a rest and a selection, then ⌘Z; the three stand-in sounds, by ear; Guitar hits in Settings with a song open.
@@ -261,7 +261,7 @@ _Last updated: 2026-12-27_
 - The app is now called Tirando (chosen 2026-12-24): menus, Recent window, messages, `Info.plist` and `scripts/build-app.sh`, which installs `~/Applications/Tirando.app`. Red first: `out/rename/red.log`. Installed and pushed 2026-12-24; the old app is in the Bin. The GitHub repository is now `Kaiwen-W/tirando`.
 - App icon and logo added (approved 2026-12-24): `Brand/`, `App/Assets.xcassets`, `project.yml`; test `AppShellTests.theIconIsAGoldTOnBlack`. Red first: `out/rename/icon-red.log`. The user can upload `Brand/social-preview.png` in the GitHub repository's settings (it can't be done from the command line).
 - `README.md` (screenshots in `docs/`) and `LICENSE` (MIT, the user's choice) added 2026-12-24.
-- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 13:35, with S9.14 and S9.15; reinstalling needs the user's OK.
+- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 15:42, with everything up to S9.16; reinstalling needs the user's OK.
 - Your checks for S2.1 (I can't do these): double-click a .gp5 in Finder once the app is installed (`scripts/build-app.sh`, needs your OK); File › Open Recent.
 - Your checks for S2.2: pinch-zoom and ⌘+/⌘−/⌘0 in the real app; the glide when jumping.
 - Your checks for S2.3: the toolbar switch and ⌘1–⌘3 in the real app, and that the style is still chosen after quitting and reopening (needs `scripts/build-app.sh` again, with your OK).
@@ -481,6 +481,17 @@ _Last updated: 2026-12-27_
 - `AskWholeSongTests`: 13 tests, 12 red first (`out/s915/red/app.log`); the other says nothing shows before a model is set up.
 - Checked: lint, 955 engine tests, writer check, 521 app tests, all passed (`scripts/check.sh`: `ALL CHECKS PASSED`, `out/s915/check.log`).
 - Pictures: `out/s915/{bar,whole-song,answered}-{light,dark}.png`. Not asked live: no real question about the whole song was sent from the app.
+
+### S9.16 — Three small fixes (2026-12-27)
+- Asked for by the user. Pick from the mockups for removed notes: A, "a place of its own" (plan, S9.16).
+- Removed notes: `SongChanges.removedNumbers(.after)` says what went and where, and `TabLayout(removed:)` keeps a column for it, 8.5 points clear on both sides on top of the usual gap (its box, its −, the neighbour's box). Every other layout passes nothing and is as before; no approved picture changed. In tight bars the number used to be dropped for a box round the whole beat; it is shown now.
+- The third example in the empty chat follows the label: "this bar" or "this song" (`AskPanelViewController.examples(wholeSong:)`).
+- README: `docs/tirando-ask-{light,dark}.png`, from `out/s916/readme-chat.json`. The edit and the words are a real answer by Sol; the tokens are those of the same request asked anew (`out/ai-check/2026-12-26-232351`, $0.074).
+- For the pictures: `--ask` files can say `"about": "bars 9-12"`, and song pictures are drawn at the sharpest display's scale (they came out at half size with a second screen connected).
+- Tests: 7 new in `ChangeMarksTests`, 1 new and 1 widened in `AskWholeSongTests`. Red first: `out/s916/red/` (`engine-3.log` is the final test file with the new room switched off). `theRoomChangesNothingButTheSpacing` and `aRemovedNoteStandsWithWhatIsStillStruckThere` guard what already held, and never failed.
+- "Being built" is gone from the README's assistant section. Committed, pushed and installed on 2026-12-27, as the user asked.
+- Checked: `scripts/check.sh`: `ALL CHECKS PASSED` (`out/s916/check-commit.log`), 962 engine tests, writer check, 523 app tests.
+- Known and left alone: a red "rings no more" line can cross the next number on its string (bars 9, 10 and 12 of the README picture).
 
 ### S9.13 — Final check (done 2026-12-27)
 - The user said to start without Ollama; the limit with GPT-6.2 Sol is $2.00, of which about $0.28 is spent.

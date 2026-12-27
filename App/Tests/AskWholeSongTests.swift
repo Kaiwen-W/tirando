@@ -196,6 +196,23 @@ import Testing
                 == "Look for mistakes in this bar, without changing anything")
     }
 
+    /// "This bar" makes no sense once the bar was taken away.
+    @Test func theExampleAboutPractisingFollowsTheLabel() throws {
+        let song = try open()
+        defer { tidy(song) }
+        let others = ["Why is this chord progression used?", "What key is this in?"]
+        #expect(
+            song.ask.exampleButtons.map(\.title) == others + ["How should I practise this bar?"])
+        song.ask.wholeSongButton.performClick(nil)
+        #expect(
+            song.ask.exampleButtons.map(\.title) == others + ["How should I practise this song?"])
+        try #require(song.ask.exampleButtons.last).performClick(nil)
+        #expect(song.ask.questionBox.string == "How should I practise this song?")
+        song.press("esc opt+right")
+        #expect(
+            song.ask.exampleButtons.map(\.title) == others + ["How should I practise this bar?"])
+    }
+
     // MARK: How long it lasts (1a)
 
     /// Whatever the player does in the tab with the mouse or the keys names a bar again.
@@ -347,25 +364,28 @@ import Testing
     }
 
     /// For screenshots.
-    @Test func aSavedChatCanBeAboutTheWholeSong() async throws {
+    @Test(arguments: [("the whole song", "The whole song"), ("bars 2-4", "Bars 2–4")])
+    func aSavedChatCanBeAbout(place: String, label: String) async throws {
         let file = FileManager.default.temporaryDirectory
             .appending(path: "whole-song-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
         try Data(
             """
-            {"provider": "openAI", "model": "gpt-6.2-sol", "about": "the whole song", "asks": []}
+            {"provider": "openAI", "model": "gpt-6.2-sol", "about": "\(place)", "asks": []}
             """.utf8
         ).write(to: file)
         let saved = try SavedAsk(contentsOf: file)
         defer { saved.tidy() }
-        let song = Song.blank()
+        let song = try GP5.read(Array(Data(contentsOf: TestFiles.softSpot)))
         let controller = DocumentWindowController(
             song: song, overview: SongOverview(song, fileName: "Untitled"), fileName: "Untitled",
             assistant: saved.session)
         controller.window?.layoutIfNeeded()
         await saved.play(in: controller)
-        #expect(controller.sidePanel.ask.placeLabel.stringValue == "The whole song")
-        #expect(controller.sidePanel.ask.contextNow?.place == .wholeSong)
+        #expect(controller.sidePanel.ask.placeLabel.stringValue == label)
+        #expect(
+            (controller.sidePanel.ask.contextNow?.place == .wholeSong)
+                == (label == "The whole song"))
         controller.close()
     }
 }

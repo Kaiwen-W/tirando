@@ -9,7 +9,8 @@ import TabKit
 ///               {"question": "…", "offline": true}, {"question": "…", "waits": true},
 ///               {"question": "…", "bodies": [{…its edit…}, {…its words…}], "then": "keep"}]}
 ///
-/// With `"about": "the whole song"` the bar is taken away first (S9.15).
+/// With `"about": "the whole song"` the bar is taken away first (S9.15); with `"bars 9-12"` those
+/// are selected.
 ///
 /// `seconds` is how long the answer took, or has taken so far when it `waits`: then the last answer
 /// never comes. `then` is what is done after it: "keep", "discard",
@@ -55,6 +56,23 @@ struct SavedAsk {
         case insertBar = "insert bar"
     }
 
+    private enum Place {
+        case wholeSong
+        /// As numbered in the tab.
+        case bars(ClosedRange<Int>)
+
+        init?(_ text: String) {
+            let bars = text.wholeMatch(of: /bars (\d+)-(\d+)/).map { (Int($0.1), Int($0.2)) }
+            if text == "the whole song" {
+                self = .wholeSong
+            } else if let first = bars?.0, let last = bars?.1, 0 < first, first <= last {
+                self = .bars(first...last)
+            } else {
+                return nil
+            }
+        }
+    }
+
     /// Only goes on by the `seconds` of the questions.
     private final class Clock {
         var now: TimeInterval = 0
@@ -63,7 +81,7 @@ struct SavedAsk {
     let session: AssistantSession
     private let clock = Clock()
     private let questions: [Question]
-    private let isAboutWholeSong: Bool
+    private let place: Place?
     private let suiteName = "local.tabeditor.saved-ask-\(UUID().uuidString)"
 
     init(contentsOf url: URL) throws {
@@ -74,8 +92,8 @@ struct SavedAsk {
             let defaults = UserDefaults(suiteName: suiteName)
         else { throw Unreadable() }
         let about = file["about"] as? String
-        guard about == nil || about == "the whole song" else { throw Unreadable() }
-        isAboutWholeSong = about != nil
+        place = about.flatMap(Place.init)
+        guard about == nil || place != nil else { throw Unreadable() }
         questions = try asks.map { ask in
             let waits = ask["waits"] as? Bool ?? false
             let isOffline = ask["offline"] as? Bool ?? false
@@ -110,7 +128,11 @@ struct SavedAsk {
     func play(in controller: DocumentWindowController) async {
         controller.showAsk(nil)
         let ask = controller.sidePanel.ask
-        if isAboutWholeSong { ask.wholeSongButton.performClick(nil) }
+        switch place {
+        case .wholeSong: ask.wholeSongButton.performClick(nil)
+        case .bars(let bars): select(bars, in: controller.score)
+        case nil: break
+        }
         for question in questions {
             guard let context = ask.contextNow else { return }
             session.ask(question.text, context)
@@ -135,6 +157,15 @@ struct SavedAsk {
             }
         }
         controller.window?.layoutIfNeeded()
+    }
+
+    private func select(_ bars: ClosedRange<Int>, in score: ScoreViewController) {
+        let map = score.cursorMap
+        let first = (1..<bars.lowerBound).reduce(map.start) { place, _ in map.moved(place, .nextBar)
+        }
+        let last = bars.dropFirst().reduce(first) { place, _ in map.moved(place, .nextBar) }
+        score.select(
+            TabSelection(anchor: first, head: last, isWholeBars: true), cursor: first)
     }
 
     /// Its settings are only for this run.

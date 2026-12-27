@@ -79,7 +79,8 @@ public struct ChangeMarks: Equatable, Sendable {
 
     static func box(roundFinger finger: CGRect) -> CGRect { finger.insetBy(dx: -2.2, dy: -2.2) }
 
-    /// `layout` shows `changes.shownBars(side)` of that version.
+    /// `layout` shows `changes.shownBars(side)` of that version, with room for
+    /// `changes.removedNumbers(side)`.
     public init(_ changes: SongChanges, on layout: TabLayout, side: Side) {
         var finder = Finder(changes: changes, layout: layout, side: side)
         finder.find()
@@ -104,6 +105,34 @@ extension SongChanges {
     public func shownBars(_ side: ChangeMarks.Side) -> [Int] {
         bars.compactMap { side == .before ? $0.before : $0.after }
     }
+
+    /// The numbers that went and are still shown, by bar, to lay out this version with room for
+    /// them (S9.16, A). The old tab has them all.
+    public func removedNumbers(_ side: ChangeMarks.Side) -> [Int: [TabLayout.RemovedNumber]] {
+        guard side == .after else { return [:] }
+        let here = barsHere(side)
+        var found: [Int: [TabLayout.RemovedNumber]] = [:]
+        for change in notes where change.after == nil {
+            guard let note = change.before, let bar = here[note.bar] else { continue }
+            found[bar, default: []].append(
+                .init(tick: note.tick, string: note.string, text: note.number))
+        }
+        return found
+    }
+
+    /// Where a bar of the other version is in this one.
+    fileprivate func barsHere(_ side: ChangeMarks.Side) -> [Int: Int] {
+        Dictionary(
+            bars.compactMap { pair -> (Int, Int)? in
+                guard let from = pair.before, let to = pair.after else { return nil }
+                return side == .before ? (to, from) : (from, to)
+            }, uniquingKeysWith: { $1 })
+    }
+}
+
+extension SongChanges.SoundingNote {
+    /// As the tab writes it.
+    fileprivate var number: String { marks.contains(.dead) ? "X" : "\(fret)" }
 }
 
 extension TabStyle {
@@ -150,12 +179,7 @@ private struct Finder {
     }
 
     mutating func find() {
-        /// Where a bar of the other version is in this one.
-        let here = Dictionary(
-            changes.bars.compactMap { pair -> (Int, Int)? in
-                guard let from = pair.before, let to = pair.after else { return nil }
-                return side == .before ? (to, from) : (from, to)
-            }, uniquingKeysWith: { $1 })
+        let here = changes.barsHere(side)
         var marked: Set<Int> = []
         for change in changes.notes {
             let (own, other) =
@@ -323,15 +347,14 @@ private struct Finder {
     private mutating func markRemoved(_ note: SongChanges.SoundingNote, inBar index: Int) {
         guard let (line, bar) = places[index], line.stringYs.indices.contains(note.string - 1)
         else { return }
-        let text = note.marks.contains(.dead) ? "X" : "\(note.fret)"
         let frame = Marks.numberFrame(
-            text, x: bar.x(atTick: note.tick), y: line.stringYs[note.string - 1],
+            note.number, x: bar.x(atTick: note.tick), y: line.stringYs[note.string - 1],
             style: layout.style)
         let box = Marks.box(round: frame)
         guard !bar.notes.contains(where: { $0.frame.intersects(box) }) else {
             return markBeat(note.tick, .removed, inBar: index)
         }
-        ghosts.append(.init(text: text, frame: frame))
+        ghosts.append(.init(text: note.number, frame: frame))
         add(.note, .removed, index, box)
     }
 
