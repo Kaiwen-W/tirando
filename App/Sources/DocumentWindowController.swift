@@ -205,6 +205,11 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
         ask.onOpenSettings = {
             (NSApp.delegate as? AppDelegate)?.openSettings(at: .ai)
         }
+        ask.onOpenPrices = {
+            let app = NSApp.delegate as? AppDelegate
+            app?.openSettings(at: .ai)
+            app?.settingsWindow?.assistantPage.showPrices()
+        }
         barPanel.onClose = { [weak self] in self?.showPanel(false) }
         sidePanel.onTab = { [weak self] tab in
             if tab == .ask { self?.showAsk(nil) } else { self?.turnPanel(to: tab) }

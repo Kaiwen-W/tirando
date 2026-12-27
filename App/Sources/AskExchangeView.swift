@@ -15,9 +15,13 @@ final class AskExchangeView: NSView {
     private let bubble = Backdrop(radius: 13) { .ask(light: 0xE0EFFF, dark: 0x1D3B60) }
     private let question: NSTextField
     private let place: NSTextField
+    /// What the answer cost, beside its bars (S9.14, C).
+    let costButton = CostButton()
     private var rows: [NSView] = []
-    /// What it says, from top to bottom.
+    /// What it says, from top to bottom; without what it cost or how long it took.
     private(set) var texts: [String] = []
+    /// "Bars 1–8 · about $0.06", "Bar 17 · 12 s".
+    private(set) var placeLine = ""
     /// Its edit is in the tab's place now.
     private(set) var isShown: Bool
     private let onLook: () -> Void
@@ -39,7 +43,7 @@ final class AskExchangeView: NSView {
         super.init(frame: .zero)
         place.font = .systemFont(ofSize: 11)
         place.textColor = .tertiaryLabelColor
-        for view in [bubble, question, place] { addSubview(view) }
+        for view in [bubble, question, place, costButton] { addSubview(view) }
         show(exchange, buttons: buttons, isShown: isShown, bars: bars)
     }
 
@@ -54,7 +58,6 @@ final class AskExchangeView: NSView {
         self.exchange = exchange
         self.isShown = isShown
         card = nil
-        place.stringValue = AskPanelViewController.name(of: exchange.place)
         for row in rows { row.removeFromSuperview() }
         switch exchange.state {
         case .thinking:
@@ -96,8 +99,31 @@ final class AskExchangeView: NSView {
             ]
             texts = [problem.message]
         }
-        texts = [exchange.question, place.stringValue] + texts
+        texts = [exchange.question, AskPanelViewController.name(of: exchange.place)] + texts
         for row in rows { addSubview(row) }
+    }
+
+    /// A model on this Mac took, or has taken, `seconds`; OpenAI's answer cost `cost`.
+    func show(seconds: Int?, cost: CostDetails.Content?) {
+        let words = [
+            AskPanelViewController.name(of: exchange.place),
+            seconds.map(AssistantTime.words),
+        ].compactMap { $0 }.joined(separator: " · ")
+        place.stringValue = words + (cost == nil ? "" : " ·")
+        placeLine = words + (cost.map { " · \($0.words)" } ?? "")
+        costButton.show(cost)
+        arrangePlace(width: bounds.width)
+    }
+
+    /// Ends at the right, under the question.
+    private func arrangePlace(width: CGFloat) {
+        place.sizeToFit()
+        costButton.sizeToFit()
+        let cost = costButton.isHidden ? 0 : costButton.frame.width
+        place.frame.origin = CGPoint(
+            x: width - cost - place.frame.width, y: bubble.frame.maxY + 3)
+        costButton.frame.origin = CGPoint(
+            x: width - cost, y: place.frame.midY - costButton.frame.height / 2)
     }
 
     /// Puts everything in its place at this width and returns the height it takes.
@@ -107,8 +133,7 @@ final class AskExchangeView: NSView {
         bubble.frame = NSRect(
             x: width - size.width - 22, y: 0, width: size.width + 22, height: size.height + 12)
         question.frame = NSRect(origin: CGPoint(x: bubble.frame.minX + 11, y: 6), size: size)
-        place.sizeToFit()
-        place.frame.origin = CGPoint(x: width - place.frame.width, y: bubble.frame.maxY + 3)
+        arrangePlace(width: width)
         var y = place.frame.maxY + 8
         for row in rows {
             let height: CGFloat

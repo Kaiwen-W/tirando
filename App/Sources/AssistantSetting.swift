@@ -22,6 +22,8 @@ final class AssistantSetting {
 
     /// Posted (object: the setting) when it changes.
     static let didChange = Notification.Name("AssistantSettingDidChange")
+    /// Posted for prices alone: they are no reason to read the key again.
+    static let pricesDidChange = Notification.Name("AssistantPricesDidChange")
 
     private let defaults: UserDefaults
     private let keys: any KeyStore
@@ -80,6 +82,82 @@ final class AssistantSetting {
         defaults.set(models.map(\.id), forKey: "assistantModels-\(provider.rawValue)")
         defaults.set(chosen?.id, forKey: "assistantModel-\(provider.rawValue)")
         tell()
+    }
+
+    // MARK: Prices
+
+    enum PriceField: String, CaseIterable {
+        case sent, sentAgain, received
+
+        fileprivate var place: KeyPath<AssistantPrice, Double> {
+            switch self {
+            case .sent: \.sent
+            case .sentAgain: \.sentAgain
+            case .received: \.received
+            }
+        }
+    }
+
+    /// Only what the player corrected, so that new built-in prices count for the rest.
+    private var corrections: [String: [String: Double]] {
+        get { defaults.dictionary(forKey: "assistantPrices") as? [String: [String: Double]] ?? [:] }
+        set {
+            guard newValue != corrections else { return }
+            defaults.set(newValue.isEmpty ? nil : newValue, forKey: "assistantPrices")
+            NotificationCenter.default.post(name: Self.pricesDidChange, object: self)
+        }
+    }
+
+    /// In dollars for a million tokens; nil when it isn't known.
+    func price(_ field: PriceField, of model: AssistantModel) -> Double? {
+        corrections[model.id]?[field.rawValue]
+            ?? AssistantPrice.builtIn(for: model)?[keyPath: field.place]
+    }
+
+    /// Only when all three are known.
+    func price(of model: AssistantModel) -> AssistantPrice? {
+        guard let sent = price(.sent, of: model), let again = price(.sentAgain, of: model),
+            let received = price(.received, of: model)
+        else { return nil }
+        return AssistantPrice(sent: sent, sentAgain: again, received: received)
+    }
+
+    /// nil, or the price that is built in, takes the correction back.
+    func setPrice(_ dollars: Double?, _ field: PriceField, of model: AssistantModel) {
+        let builtIn = AssistantPrice.builtIn(for: model)?[keyPath: field.place]
+        var all = corrections
+        all[model.id, default: [:]][field.rawValue] = dollars == builtIn ? nil : dollars
+        if all[model.id]?.isEmpty == true { all[model.id] = nil }
+        corrections = all
+    }
+
+    func hasChangedPrice(_ model: AssistantModel) -> Bool { corrections[model.id] != nil }
+
+    func hasChangedPrice(_ field: PriceField, of model: AssistantModel) -> Bool {
+        corrections[model.id]?[field.rawValue] != nil
+    }
+
+    var hasChangedPrices: Bool { !corrections.isEmpty }
+
+    func useBuiltInPrices() { corrections = [:] }
+
+    /// "0.10", "0,10" or "$0.10"; nil for anything else.
+    nonisolated static func dollars(from text: String) -> Double? {
+        var digits = text.trimmingCharacters(in: .whitespaces)
+        if digits.hasPrefix("$") { digits.removeFirst() }
+        digits = digits.replacingOccurrences(of: ",", with: ".")
+        guard digits.contains(where: { $0 != "." }),
+            digits.allSatisfy({ "0123456789.".contains($0) }),
+            let dollars = Double(digits), dollars < 10_000
+        else { return nil }
+        return dollars
+    }
+
+    /// "0.10", "0.125".
+    nonisolated static func text(dollars: Double) -> String {
+        dollars.formatted(
+            .number.precision(.fractionLength(2...4)).grouping(.never)
+                .locale(Locale(identifier: "en_GB")))
     }
 
     // MARK: The key

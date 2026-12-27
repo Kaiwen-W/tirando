@@ -1,4 +1,4 @@
-# Tirando handoff · 27 December 2026 (S9.12 done, S9.13 under way)
+# Tirando handoff · 27 December 2026 (S9.12 and S9.14 done, S9.13 under way)
 
 ## 1. Goal
 M9, AI assistant. Only slice **S9.13 "Final check"** ([plan](plans/ai-assistant/plan.md) §6) is left: the four requests of plan §1 in the installed app on both songs, MuseScore, and the README's setup from a fresh clone.
@@ -16,6 +16,8 @@ S9.12 is done and pushed. S9.13 is under way, without Ollama (the user's choice)
   - `scripts/ai-check.py`: `intro`, `variation`, `judge_music`. Tests, README, AGENTS.md (one command line), plan, tested-prompt and progress.md go with it.
 
 ## 4. In progress
+S9.15 (ask about no bar, so the whole song; asked for on 27 December): the [design page](https://claude.ai/artifact/GmYrQAREoDterSGdjCbbv3) is ready (`out/s915/whole-song-designs.html`). No code until the user has picked. S9.14 is built and installed, waiting for their word to commit.
+
 S9.13 waits for the user to try the four requests in the installed app. What they heard as wrong in Qwen4's clips is fixed (`SimplerBars.swift`, `AssistantHints.swift`, `AssistantPrompt.swift`, `ai-check.py`), and they say the new clips are fine. The fix is committed, not pushed. See S9.13 in progress.md.
 
 ## 5. Verification
@@ -51,6 +53,7 @@ S9.13 waits for the user to try the four requests in the installed app. What the
 - LM Studio's server is running with Qwen4 loaded, for the user to try the app; stop both afterwards.
 
 ## 9. Next steps
+0. S9.14 (cost and time in the chat) is built, see progress.md. Not committed yet: the user sees the pictures first. Installed on 27 December at 02:10.
 1. The user tries the four requests in the installed app, on both songs, with Sol and Qwen4. Files they save go through `scripts/musescore-check.sh`.
 2. Fix what is wrong (failing test first), then tick the first and third boxes of S9.13 in the plan.
 3. Ask before pushing: the user's word to push was for S9.12.

@@ -41,13 +41,14 @@ actor SavedAnswers: AssistantConnection {
     // MARK: Writing them
 
     nonisolated static func says(
-        _ text: String, sent: Int = 12_000, received: Int = 345
+        _ text: String, sent: Int = 12_000, received: Int = 345, cached: Int = 0,
+        written: Int = 0
     ) -> Saved {
         output(
             [
                 "type": "message", "role": "assistant",
                 "content": [["type": "output_text", "text": text]],
-            ], sent, received)
+            ], sent, received, cached: cached, written: written)
     }
 
     /// Commands for `edit_song`, as JSON.
@@ -69,11 +70,14 @@ actor SavedAnswers: AssistantConnection {
     }
 
     nonisolated private static func output(
-        _ item: [String: Any], _ sent: Int, _ received: Int
+        _ item: [String: Any], _ sent: Int, _ received: Int, cached: Int = 0, written: Int = 0
     ) -> Saved {
         let answer: [String: Any] = [
             "status": "completed", "output": [item],
-            "usage": ["input_tokens": sent, "output_tokens": received],
+            "usage": [
+                "input_tokens": sent, "output_tokens": received,
+                "input_tokens_details": ["cached_tokens": cached, "cache_write_tokens": written],
+            ] as [String: Any],
         ]
         let data = (try? JSONSerialization.data(withJSONObject: answer)) ?? Data()
         return .json(String(decoding: data, as: UTF8.self))

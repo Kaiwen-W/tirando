@@ -54,11 +54,27 @@ final class AssistantSession {
         var service: AssistantService
         var model: AssistantModel
         var track: Int
+        var isLocal: Bool { if case .thisMac = service { true } else { false } }
+    }
+
+    /// What a question used, answers that failed or were stopped included (S9.14).
+    private struct Record {
+        struct Use {
+            let model: AssistantModel
+            let isLocal: Bool
+            let usage: AssistantUsage
+        }
+
+        var uses: [Use] = []
+        /// With a model on this Mac: from Return until it was ready.
+        var seconds: Int?
     }
 
     private(set) var exchanges: [Exchange] = []
-    /// Used by this chat, answers that failed included.
-    private(set) var tokens = 0
+    /// One for each exchange.
+    private var records: [Record] = []
+    /// When the question that a model on this Mac is working on was sent.
+    private var startedAt: TimeInterval?
     /// Someone has been chosen to answer, with a model and, for OpenAI, a key.
     private(set) var isSetUp = false
     private(set) var asking: Task<Void, Never>?
@@ -72,6 +88,8 @@ final class AssistantSession {
 
     private let setting: AssistantSetting
     private let connect: (AssistantService) -> any AssistantConnection
+    /// In seconds. It stands still while the Mac sleeps, as the model does.
+    private let clock: () -> TimeInterval
     private var partner: Partner?
     private var conversation: AssistantConversation?
     /// Read once, as the Mac may ask the player each time.
@@ -88,13 +106,19 @@ final class AssistantSession {
         setting: AssistantSetting = .shared,
         connect: @escaping (AssistantService) -> any AssistantConnection = {
             OnlineConnection(to: $0)
-        }
+        },
+        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.setting = setting
         self.connect = connect
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(settingChanged), name: AssistantSetting.didChange,
-            object: setting)
+        self.clock = clock
+        for (name, action) in [
+            (AssistantSetting.didChange, #selector(settingChanged)),
+            (AssistantSetting.pricesDidChange, #selector(pricesChanged)),
+        ] {
+            NotificationCenter.default.addObserver(
+                self, selector: action, name: name, object: setting)
+        }
     }
 
     var isThinking: Bool { exchanges.last?.state == .thinking }
@@ -141,11 +165,49 @@ final class AssistantSession {
         onChange?()
     }
 
+    // MARK: Cost and time (S9.14)
+
+    /// Worked out anew, so a corrected price counts for the whole chat.
+    @objc private func pricesChanged() { onChange?() }
+
+    /// Used by this chat.
+    var tokens: Int { records.flatMap(\.uses).reduce(0) { $0 + $1.usage.total } }
+
+    /// How long the answer at `index` took, or has taken so far; nil when OpenAI gives it.
+    func seconds(at index: Int) -> Int? {
+        if let startedAt, isThinking, index == exchanges.indices.last {
+            return max(0, Int(clock() - startedAt))
+        }
+        return records[index].seconds
+    }
+
+    /// What OpenAI's part of an answer, or of the whole chat, cost; nil when nothing can be said.
+    func cost(at index: Int? = nil) -> CostDetails.Content? {
+        var bill = AssistantBill()
+        var (priced, unpriced): ([AssistantModel], [AssistantModel]) = ([], [])
+        let uses = index.map { records[$0].uses } ?? records.flatMap(\.uses)
+        for use in uses where !use.isLocal {
+            let price = setting.price(of: use.model)
+            bill.add(use.usage, at: price)
+            if price == nil {
+                if !unpriced.contains(use.model) { unpriced.append(use.model) }
+            } else if !priced.contains(use.model) {
+                priced.append(use.model)
+            }
+        }
+        guard let words = bill.words else { return nil }
+        return CostDetails.Content(
+            words: words, isChat: index == nil, bill: bill, models: priced.map(\.name),
+            stored: priced.count == 1 ? setting.price(of: priced[0])?.stored : nil,
+            uncounted: unpriced.map(\.name), hasLocal: uses.contains(where: \.isLocal))
+    }
+
     // MARK: Asking
 
     func ask(_ question: String, _ context: Context) {
         guard !isThinking, isSetUp else { return }
         exchanges.append(Exchange(question: question, place: context.place, state: .thinking))
+        records.append(Record())
         send(context)
     }
 
@@ -183,9 +245,8 @@ final class AssistantSession {
 
     func startNewChat() {
         end()
-        exchanges = []
+        (exchanges, records) = ([], [])
         lookedAt = nil
-        tokens = 0
         (conversation, partner) = (nil, nil)
         changed()
     }
@@ -205,8 +266,17 @@ final class AssistantSession {
         asking?.cancel()
     }
 
+    /// Never 0: it did take some time.
+    private func stopClock() {
+        if let startedAt, let last = records.indices.last {
+            records[last].seconds = max(1, Int((clock() - startedAt).rounded()))
+        }
+        startedAt = nil
+    }
+
     private func finish(_ state: Exchange.State) {
         isPreparing = false
+        stopClock()
         guard let last = exchanges.indices.last else { return }
         exchanges[last].state = state
     }
@@ -214,21 +284,26 @@ final class AssistantSession {
     private func send(_ context: Context) {
         turn += 1
         let (own, earlier, question) = (turn, asking, exchanges.last?.question ?? "")
+        let index = exchanges.count - 1
+        records[index].seconds = nil
+        startedAt = isLocal ? clock() : nil
         asking = Task { [weak self] in
             await earlier?.value  // one that was stopped may still be ending
-            await self?.answer(question, context, turn: own)
+            await self?.answer(question, context, at: index, turn: own)
         }
         changed()
     }
 
-    private func answer(_ question: String, _ context: Context, turn own: Int) async {
+    private func answer(
+        _ question: String, _ context: Context, at index: Int, turn own: Int
+    ) async {
         guard turn == own else { return }
         let state: Exchange.State
         var edit: Edit?
-        var used: (before: Int, chat: AssistantConversation)?
+        var used: (before: Int, chat: AssistantConversation, by: Partner?)?
         do throws(AssistantProblem) {
             let (chat, isAfresh) = try await conversation(for: context, turn: own)
-            used = (await chat.usage.total, chat)
+            used = (await chat.requests.count, chat, partner)
             var reply = try await chat.ask(
                 question, about: context.place, song: context.song,
                 startEditing: { [weak self] in
@@ -249,16 +324,19 @@ final class AssistantSession {
         } catch {
             state = .problem(error)
         }
-        let spent = if let used { await used.chat.usage.total - used.before } else { 0 }
-        guard turn == own else {
-            // Stopped: what it had used by then still belongs to this chat.
-            if let used, used.chat === conversation {
-                tokens += spent
-                changed()
+        // Also when it was stopped: what it had used by then still belongs to this chat.
+        if let used, let partner = used.by {
+            let requests = await used.chat.requests.dropFirst(used.before)
+            if used.chat === conversation, records.indices.contains(index) {
+                records[index].uses += requests.map {
+                    Record.Use(model: partner.model, isLocal: partner.isLocal, usage: $0)
+                }
             }
+        }
+        guard turn == own else {
+            if let used, used.chat === conversation { changed() }
             return
         }
-        tokens += spent
         if let last = exchanges.indices.last { exchanges[last].edit = edit }
         if edit != nil { lookedAt = nil }  // the new one is shown
         finish(state)

@@ -45,6 +45,33 @@ import Testing
         #expect(!session.isSetUp && texts.count == 1)
     }
 
+    /// With what the answers cost, and how long they took (S9.14).
+    @Test func aSavedChatHasItsCostAndItsTime() async throws {
+        for (name, lines, bottom) in [
+            (
+                "cost", ["about $0.06", "about $0.01"],
+                "GPT-6.2 Sol · 69,599 tokens · about $0.07"
+            ),
+            (
+                "local-working", ["1 min 22 s", "12 s"],
+                "qwen/qwen4-35b-a3b · on this Mac · 23,310 tokens"
+            ),
+        ] {
+            let saved = try SavedAsk(contentsOf: TestFiles.url("Fixtures/assistant/\(name).json"))
+            defer { saved.tidy() }
+            let song = Song.blank()
+            let controller = DocumentWindowController(
+                song: song, overview: SongOverview(song, fileName: "Untitled"),
+                fileName: "Untitled", assistant: saved.session)
+            controller.window?.layoutIfNeeded()
+            await saved.play(in: controller)
+            let ask = controller.sidePanel.ask
+            #expect(ask.placeLines == lines.map { "Bar 1 · \($0)" }, "\(name)")
+            #expect(ask.bottomLine == bottom, "\(name)")
+            controller.close()
+        }
+    }
+
     /// The window after a saved chat about a real song, with an edit in it.
     private func edited(
         _ name: String, song url: URL = TestFiles.softSpot,
@@ -107,7 +134,7 @@ import Testing
         let folder = TestFiles.url("Fixtures/assistant")
         let files = try FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: nil)
-        #expect(files.count == 16)
+        #expect(files.count == 18)
         for file in files {
             #expect(!(try String(contentsOf: file, encoding: .utf8)).contains("sk-"))
         }

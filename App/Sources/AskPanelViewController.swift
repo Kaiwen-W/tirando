@@ -3,7 +3,7 @@ import TabKit
 
 /// Ask, in the panel down the right of the song window (S9.6, A): a chat about the song, the
 /// newest at the bottom, with the box for the next question under it. Nothing is sent until Return.
-final class AskPanelViewController: NSViewController {
+final class AskPanelViewController: NSViewController, NSPopoverDelegate {
     static let width: CGFloat = 340
     static let examples = [
         "Why is this chord progression used?", "What key is this in?",
@@ -20,6 +20,14 @@ final class AskPanelViewController: NSViewController {
     let placeLabel = NSTextField(labelWithString: "")
     let modelLabel = NSTextField(labelWithString: "")
     let tokensLabel = NSTextField(labelWithString: "")
+    /// What the chat cost so far (S9.14, C).
+    let totalButton = CostButton()
+    /// What an amount is made of, under it, and the amount.
+    private var popover: (popover: NSPopover, button: CostButton)?
+    /// When a click beside the details closed them.
+    private var closed: (button: CostButton, at: TimeInterval)?
+    /// Goes on while a model on this Mac works.
+    private var timer: Timer?
     private(set) var exampleButtons: [NSButton] = []
     /// What can be asked for with one click, always there (S9.10, A).
     let ideasButton = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -42,6 +50,7 @@ final class AskPanelViewController: NSViewController {
     /// Gives the keyboard back to the tab.
     var onLeave: (() -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onOpenPrices: (() -> Void)?
     /// A bar named in an answer was clicked, 0-based.
     var onBarChosen: ((Int) -> Void)?
 
@@ -88,6 +97,7 @@ final class AskPanelViewController: NSViewController {
             label.textColor = .tertiaryLabelColor
             label.lineBreakMode = .byTruncatingMiddle
         }
+        connect(totalButton)
         setUpLabel.alignment = .center
         setUpLabel.textColor = .secondaryLabelColor
         line.boxType = .separator
@@ -97,12 +107,12 @@ final class AskPanelViewController: NSViewController {
         chatScroll.autohidesScrollers = true
         chatScroll.automaticallyAdjustsContentInsets = false
         box.onSend = { [weak self] in self?.send() }
-        box.onLeave = { [weak self] in self?.onLeave?() }
+        box.onLeave = { [weak self] in self?.leave() }
         box.onChange = { [weak self] in self?.view.needsLayout = true }
         for view in ideaHeadings + ideaRows + exampleButtons as [NSView] { page.addSubview(view) }
         for view in [
             chatScroll, line, placeBackdrop, placeLabel, ideasButton, box, modelLabel, tokensLabel,
-            setUpLabel, settingsButton,
+            totalButton, setUpLabel, settingsButton,
         ] {
             root.addSubview(view)
         }
@@ -165,6 +175,7 @@ final class AskPanelViewController: NSViewController {
                     exchange, buttons: buttons, isShown: index == session.shownIndex, bars: bars,
                     onLook: { [weak self] in self?.session.look(at: index) },
                     onBar: { [weak self] in self?.go(toBar: $0) })
+                connect(view.costButton)
                 page.addSubview(view)
                 exchanges.append(view)
                 isNew = true
@@ -178,6 +189,8 @@ final class AskPanelViewController: NSViewController {
                     exchange, buttons: buttons, isShown: index == session.shownIndex, bars: bars)
                 hasMoved = true
             }
+            exchanges[index].show(
+                seconds: session.seconds(at: index), cost: session.cost(at: index))
         }
         if !isSetUp, settingsButton.superview !== view { view.addSubview(settingsButton) }
         settingsButton.controlSize = isSetUp ? .small : .regular
@@ -199,8 +212,11 @@ final class AskPanelViewController: NSViewController {
         newChatButton.isEnabled = !all.isEmpty
         modelLabel.stringValue = session.modelLine
         modelLabel.toolTip = session.modelLine
-        tokensLabel.stringValue =
-            "\(session.tokens.formatted(.number.locale(.init(identifier: "en_GB")))) tokens in this chat"
+        let cost = session.cost()
+        tokensLabel.stringValue = "· \(tokens)" + (cost == nil ? "" : " ·")
+        totalButton.show(isSetUp ? cost : nil)
+        if let popover, content(of: popover.button) != details?.content { closeDetails() }
+        runTimer()
         if isNew || hasMoved { place() }
         if isNew { showNewest() }
         view.needsLayout = true
@@ -220,10 +236,8 @@ final class AskPanelViewController: NSViewController {
         // From the bottom up.
         var bottom = bounds.height - 7
         if session.isSetUp {
-            for label in [tokensLabel, modelLabel] {
-                label.frame = NSRect(x: 10, y: bottom - 14, width: inner + 4, height: 14)
-                bottom -= 15
-            }
+            placeBottomLine(y: bottom - 14, width: inner + 4)
+            bottom -= 15
             let height = box.neededHeight(width: inner + 2)
             box.frame = NSRect(x: 11, y: bottom - 6 - height, width: inner + 2, height: height)
             box.needsDisplay = true
@@ -261,6 +275,17 @@ final class AskPanelViewController: NSViewController {
         chatScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bottom))
         placeChat(width: bounds.width)
         if wasAtEnd { scroll(to: .greatestFiniteMagnitude) }
+    }
+
+    /// The model, the tokens and the cost on one line. A long name is shortened, never a number.
+    private func placeBottomLine(y: CGFloat, width: CGFloat) {
+        for view in [modelLabel, tokensLabel, totalButton] as [NSControl] { view.sizeToFit() }
+        let cost = totalButton.isHidden ? 0 : totalButton.frame.width
+        let name = min(modelLabel.frame.width, width - tokensLabel.frame.width - cost)
+        modelLabel.frame = NSRect(x: 10, y: y, width: name, height: 14)
+        tokensLabel.frame.origin = CGPoint(x: modelLabel.frame.maxX, y: y)
+        totalButton.frame.origin = CGPoint(
+            x: tokensLabel.frame.maxX, y: tokensLabel.frame.midY - totalButton.frame.height / 2)
     }
 
     /// A short chat sits low, next to the box.
@@ -303,6 +328,99 @@ final class AskPanelViewController: NSViewController {
         let most = max(0, page.frame.height - chatScroll.contentView.bounds.height)
         chatScroll.contentView.scroll(to: CGPoint(x: 0, y: min(max(0, y), most)))
         chatScroll.reflectScrolledClipView(chatScroll.contentView)
+    }
+
+    // MARK: Cost and time (S9.14)
+
+    private var tokens: String {
+        "\(session.tokens.formatted(.number.locale(.init(identifier: "en_GB")))) tokens"
+    }
+
+    /// "GPT-6.2 Sol · 69,599 tokens · about $0.07"
+    var bottomLine: String {
+        ([session.modelLine, tokens] + (session.cost().map { [$0.words] } ?? []))
+            .joined(separator: " · ")
+    }
+
+    /// What stands under each question: "Bars 1–8 · about $0.06".
+    var placeLines: [String] { exchanges.map(\.placeLine) }
+    /// Those that can be clicked.
+    var costButtons: [CostButton] { exchanges.map(\.costButton).filter { !$0.isHidden } }
+    /// While they are open.
+    var details: CostDetails? { popover?.popover.contentViewController as? CostDetails }
+
+    private func connect(_ button: CostButton) {
+        button.target = self
+        button.action = #selector(costClicked)
+        button.wasJustClosed = { [weak self] button in
+            guard let closed = self?.closed, closed.button === button else { return false }
+            return ProcessInfo.processInfo.systemUptime - closed.at < 0.2
+        }
+    }
+
+    private func content(of button: CostButton) -> CostDetails.Content? {
+        if button === totalButton { return session.cost() }
+        return exchanges.firstIndex { $0.costButton === button }.flatMap { session.cost(at: $0) }
+    }
+
+    @objc private func costClicked(_ sender: CostButton) {
+        let isOpen = popover?.button === sender
+        closeDetails()
+        guard !isOpen, let content = content(of: sender) else { return }
+        let details = CostDetails(content)
+        details.onClose = { [weak self] in self?.closeDetails() }
+        details.onOpenPrices = { [weak self] in self?.onOpenPrices?() }
+        let popover = NSPopover()
+        popover.contentViewController = details
+        popover.behavior = .transient
+        popover.delegate = self
+        self.popover = (popover, sender)
+        popover.show(
+            relativeTo: sender.bounds, of: sender,
+            preferredEdge: sender === totalButton ? .minY : .maxY)
+    }
+
+    private func closeDetails() {
+        guard let (popover, _) = popover else { return }
+        self.popover = nil
+        popover.close()
+    }
+
+    /// A click beside them.
+    func popoverWillClose(_ notification: Notification) {
+        guard let popover, popover.popover === notification.object as? NSPopover else { return }
+        closed = (popover.button, ProcessInfo.processInfo.systemUptime)
+        self.popover = nil
+    }
+
+    /// Esc closes the details first.
+    private func leave() {
+        if popover == nil { onLeave?() } else { closeDetails() }
+    }
+
+    /// The time of a model on this Mac is counting up.
+    var isCounting: Bool { timer != nil }
+
+    private func runTimer() {
+        let isWorking =
+            session.isThinking && session.seconds(at: session.exchanges.count - 1) != nil
+        guard isWorking != isCounting else { return }
+        timer?.invalidate()
+        timer = nil
+        guard isWorking else { return }
+        // Ends with the answer, and when the song closes.
+        let new = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        // Also while the chat is scrolled or a menu is open.
+        RunLoop.main.add(new, forMode: .common)
+        timer = new
+    }
+
+    /// Only the newest answer can still be on its way.
+    func tick() {
+        guard let last = exchanges.indices.last else { return }
+        exchanges[last].show(seconds: session.seconds(at: last), cost: session.cost(at: last))
     }
 
     // MARK: Ideas
@@ -407,7 +525,7 @@ final class AskPanelViewController: NSViewController {
     @objc private func openSettings() { onOpenSettings?() }
 
     /// Esc while an answer is selected.
-    override func cancelOperation(_ sender: Any?) { onLeave?() }
+    override func cancelOperation(_ sender: Any?) { leave() }
 }
 
 /// An example question: a quiet outlined row over the whole width.

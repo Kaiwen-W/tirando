@@ -9,7 +9,8 @@ import TabKit
 ///               {"question": "…", "offline": true}, {"question": "…", "waits": true},
 ///               {"question": "…", "bodies": [{…its edit…}, {…its words…}], "then": "keep"}]}
 ///
-/// With `waits` the last answer never comes. `then` is what is done after it: "keep", "discard",
+/// `seconds` is how long the answer took, or has taken so far when it `waits`: then the last answer
+/// never comes. `then` is what is done after it: "keep", "discard",
 /// "keep and look again", or "insert bar", which changes the song.
 ///
 /// Without a provider nothing is set up.
@@ -42,6 +43,7 @@ struct SavedAsk {
         var text: String
         var answers: [Answer]
         var then: Then?
+        var seconds: TimeInterval
         var waits: Bool { answers.contains(where: \.waits) }
     }
 
@@ -51,7 +53,13 @@ struct SavedAsk {
         case insertBar = "insert bar"
     }
 
+    /// Only goes on by the `seconds` of the questions.
+    private final class Clock {
+        var now: TimeInterval = 0
+    }
+
     let session: AssistantSession
+    private let clock = Clock()
     private let questions: [Question]
     private let suiteName = "local.tabeditor.saved-ask-\(UUID().uuidString)"
 
@@ -78,7 +86,7 @@ struct SavedAsk {
             }
             return Question(
                 text: ask["question"] as? String ?? "", answers: answers,
-                then: then.flatMap(Then.init))
+                then: then.flatMap(Then.init), seconds: ask["seconds"] as? TimeInterval ?? 0)
         }
         let setting = AssistantSetting(defaults: defaults, keys: MemoryKeyStore())
         if let name = file["provider"] as? String, let model = file["model"] as? String {
@@ -88,7 +96,8 @@ struct SavedAsk {
             setting.provider = provider
         }
         let connection = Connection(questions.flatMap(\.answers))
-        session = AssistantSession(setting: setting, connect: { _ in connection })
+        session = AssistantSession(
+            setting: setting, connect: { _ in connection }, clock: { [clock] in clock.now })
     }
 
     /// Asks them all, one after the other, in Ask.
@@ -98,6 +107,8 @@ struct SavedAsk {
         for question in questions {
             guard let context = ask.context?() else { return }
             session.ask(question.text, context)
+            clock.now += question.seconds
+            ask.tick()
             if !question.waits {
                 await session.asking?.value
             } else if question.answers.count > 1 {

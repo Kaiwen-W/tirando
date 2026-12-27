@@ -408,6 +408,205 @@ import Testing
         }
     }
 
+    // MARK: Prices (S9.14, 2b)
+
+    private static let account = [
+        "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol",
+        "gpt-6-luna", "gpt-6-sol", "gpt-6-astra",
+    ].map(AssistantModel.init(id:))
+
+    /// Settings › AI with OpenAI and these models, and the sheet when it is asked for.
+    private func aiPage(
+        _ models: [AssistantModel] = SettingsWindowTests.account
+    ) throws -> (NSWindow, AssistantSettingsViewController) {
+        let settings = try settings()
+        settings.show(.ai)
+        assistant.provider = .openAI
+        try assistant.saveKey("sk-test")
+        assistant.setModels(models, for: .openAI)
+        let window = try #require(settings.window)
+        window.layoutIfNeeded()
+        return (window, settings.assistantPage)
+    }
+
+    private func type(_ text: String, in field: NSTextField) {
+        field.stringValue = text
+        NotificationCenter.default.post(name: NSControl.textDidChangeNotification, object: field)
+    }
+
+    private func leave(_ field: NSTextField) {
+        NotificationCenter.default.post(
+            name: NSControl.textDidEndEditingNotification, object: field)
+    }
+
+    @Test func thePricesAreInASheet() throws {
+        defer { tidy() }
+        let (window, page) = try aiPage()
+        #expect(
+            page.pricesButton.title == "Prices…" && !page.pricesButton.isHiddenOrHasHiddenAncestor)
+        #expect(page.pricesButton.frame.minX >= page.modelPopUp.frame.maxX)
+        window.orderBack(nil)  // a sheet belongs to a window that can be seen
+        defer { window.close() }
+        page.pricesButton.performClick(nil)
+        let sheet = try #require(page.prices)
+        #expect(window.attachedSheet === sheet.window)
+        // A stray key changes nothing: no price has the keyboard until it is clicked.
+        #expect(!(sheet.window.firstResponder is NSText))
+        #expect(
+            sheet.heading.stringValue == "Prices"
+                && sheet.explanation.stringValue
+                    == "Dollars per million tokens. OpenAI’s prices of 27 December 2026."
+        )
+        #expect(
+            sheet.rows.map(\.name.stringValue) == [
+                "GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.2 Astra", "GPT-6.1 Terra", "GPT-6.1 Sol",
+                "GPT-6 Luna", "GPT-6 Sol", "GPT-6 Astra",
+            ])
+        #expect(sheet.rows[1].fields.map(\.stringValue) == ["2.00", "0.10", "10.00"])
+        #expect(sheet.rows[5].fields.map(\.stringValue) == ["0.10", "0.01", "0.50"])
+        #expect(sheet.rows.allSatisfy { $0.mark.isHidden } && !sheet.builtInButton.isEnabled)
+        #expect(sheet.unknownNote.isHidden)
+        #expect(sheet.window.defaultButtonCell === sheet.doneButton.cell)
+        sheet.doneButton.performClick(nil)
+        #expect(window.attachedSheet == nil && page.prices == nil)
+        // Return and Esc are Done too, also while a price is being typed.
+        for (key, isTyping) in [
+            ("return", false), ("esc", false), ("return", true), ("esc", true),
+        ] {
+            page.pricesButton.performClick(nil)
+            let sheet = try #require(page.prices)
+            if isTyping { sheet.window.makeFirstResponder(sheet.rows[1].fields[0]) }
+            #expect((sheet.window.firstResponder is NSText) == isTyping)
+            KeyReplay.press([try #require(KeyStroke(name: key))], in: sheet.window)
+            #expect(page.prices == nil && window.attachedSheet == nil, "\(key) \(isTyping)")
+        }
+        // Tab goes from price to price.
+        page.pricesButton.performClick(nil)
+        let again = try #require(page.prices)
+        for field in [again.rows[0].fields[0], again.rows[0].fields[1]] {
+            KeyReplay.press([try #require(KeyStroke(name: "tab"))], in: again.window)
+            #expect(field.currentEditor() != nil && again.window.firstResponder is NSText)
+        }
+        again.doneButton.performClick(nil)
+        // A model on this Mac costs nothing.
+        assistant.provider = .thisMac
+        #expect(page.pricesButton.isHiddenOrHasHiddenAncestor)
+    }
+
+    @Test func aPriceCanBeCorrected() throws {
+        defer { tidy() }
+        let (_, page) = try aiPage()
+        page.pricesButton.performClick(nil)
+        let sheet = try #require(page.prices)
+        let (row, sol) = (sheet.rows[1], AssistantModel(id: "gpt-6.2-sol"))
+        type("3,5", in: row.fields[0])
+        #expect(assistant.price(of: sol)?.sent == 3.5)
+        #expect(!row.mark.isHidden && row.mark.stringValue == "● Changed")
+        #expect(sheet.rows.filter { !$0.mark.isHidden }.count == 1 && sheet.builtInButton.isEnabled)
+        #expect(row.fields[0].stringValue == "3,5")  // not while it is being typed
+        leave(row.fields[0])
+        #expect(row.fields[0].stringValue == "3.50")
+        // What can't be read changes nothing, and is put right when it is left.
+        type("about 3", in: row.fields[0])
+        #expect(assistant.price(of: sol)?.sent == 3.5)
+        leave(row.fields[0])
+        #expect(row.fields[0].stringValue == "3.50")
+        // Emptied, it is the one that is built in.
+        type("", in: row.fields[0])
+        leave(row.fields[0])
+        #expect(row.fields[0].stringValue == "2.00" && row.mark.isHidden)
+        type("9", in: row.fields[2])
+        sheet.builtInButton.performClick(nil)
+        #expect(row.fields[2].stringValue == "10.00" && row.mark.isHidden)
+        #expect(!sheet.builtInButton.isEnabled && !assistant.hasChangedPrice(sol))
+        // Done in the middle of a price keeps it.
+        type("0.30", in: row.fields[1])
+        sheet.doneButton.performClick(nil)
+        #expect(assistant.price(of: sol)?.sentAgain == 0.3)
+    }
+
+    @Test func aModelWithoutAPriceIsSaid() throws {
+        defer { tidy() }
+        let (_, page) = try aiPage([
+            AssistantModel(id: "gpt-7-sol"), AssistantModel(id: "gpt-6.2-sol"),
+        ])
+        page.pricesButton.performClick(nil)
+        let sheet = try #require(page.prices)
+        #expect(sheet.rows.count == 2)
+        let row = sheet.rows[0]
+        #expect(row.fields.map(\.stringValue) == ["", "", ""])
+        #expect(row.fields.allSatisfy { $0.placeholderString == "Not known" })
+        #expect(
+            sheet.unknownNote.stringValue
+                == "No price known for GPT-7 Sol, so its answers show tokens only.")
+        #expect(!sheet.unknownNote.isHidden && row.mark.isHidden)
+        for (field, text) in zip(row.fields, ["3", "0.3", "15"]) { type(text, in: field) }
+        #expect(sheet.unknownNote.isHidden && !row.mark.isHidden)
+        #expect(
+            assistant.price(of: AssistantModel(id: "gpt-7-sol"))
+                == AssistantPrice(sent: 3, sentAgain: 0.3, received: 15))
+    }
+
+    /// Before a key was checked there is no list of models: then the built-in ones.
+    @Test func thePricesCanBeSeenWithoutAKey() throws {
+        defer { tidy() }
+        let (_, page) = try aiPage([])
+        #expect(page.pricesButton.isEnabled)
+        page.showPrices()
+        #expect(page.prices?.rows.count == 8)
+        page.showPrices()  // once is enough
+        #expect(page.prices?.rows.count == 8)
+    }
+
+    /// Pictures for review (out/ isn't in git).
+    @Test func thePriceSheetFits() throws {
+        defer { tidy() }
+        let new = AssistantModel(id: "gpt-7-sol")
+        let long = (1...30).map { AssistantModel(id: "gpt-7.\($0)-sol") }
+        for (name, models) in [
+            ("prices", Self.account), ("unknown", [new] + Self.account), ("many", long),
+        ] {
+            let (window, page) = try aiPage(models)
+            if name == "prices" {
+                assistant.setPrice(3, .sent, of: AssistantModel(id: "gpt-6-sol"))
+            }
+            page.pricesButton.performClick(nil)
+            let sheet = try #require(page.prices)
+            sheet.window.layoutIfNeeded()
+            let content = try #require(sheet.window.contentView)
+            #expect(sheet.window.frame.width == 560 && sheet.window.frame.height <= 480, "\(name)")
+            for view in [
+                sheet.heading, sheet.explanation, sheet.builtInButton, sheet.doneButton,
+                sheet.unknownNote,
+            ] as [NSView] where !view.isHidden {
+                #expect(content.bounds.contains(content.convert(view.bounds, from: view)))
+                #expect(view.frame.height >= view.intrinsicContentSize.height - 0.5)
+            }
+            let visible = try #require(sheet.rows[0].name.enclosingScrollView?.contentView)
+            for row in sheet.rows {
+                #expect(row.fields.allSatisfy { $0.frame.maxX <= visible.bounds.maxX }, "\(name)")
+                #expect(row.name.frame.width >= row.name.intrinsicContentSize.width - 0.5)
+                for (field, end) in zip(row.fields, sheet.headings.dropFirst()) {
+                    let right = content.convert(field.bounds, from: field).maxX
+                    #expect(abs(right - content.convert(end.bounds, from: end).maxX) < 8)
+                }
+            }
+            for (look, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                window.appearance = NSAppearance(named: appearance)
+                sheet.window.appearance = window.appearance
+                try WindowSnapshot.write(
+                    sheet.window, to: TestFiles.url("out/s914/app/\(name)-\(look).png"),
+                    backdrop: .windowBackgroundColor)
+                if name == "prices" {
+                    try WindowSnapshot.write(
+                        window, to: TestFiles.url("out/s914/app/page-\(look).png"))
+                }
+            }
+            sheet.doneButton.performClick(nil)
+            assistant.useBuiltInPrices()
+        }
+    }
+
     /// The song's menus go on working beside it, and asking again brings back the same window.
     @Test func theAppOpensOneSettingsWindow() throws {
         defer { tidy() }

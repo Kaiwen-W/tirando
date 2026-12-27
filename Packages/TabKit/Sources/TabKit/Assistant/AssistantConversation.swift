@@ -113,6 +113,8 @@ public actor AssistantConversation {
 
     /// All that this chat has used.
     public private(set) var usage = AssistantUsage()
+    /// The same, one by one: what a request costs depends on its length (S9.14).
+    public private(set) var requests: [AssistantUsage] = []
 
     /// The edit that the player can still keep or discard.
     public var waiting: AssistantProposal? { memory.waiting }
@@ -207,6 +209,7 @@ public actor AssistantConversation {
             let answer = try await send()
             reply.usage.add(answer.usage)
             usage.add(answer.usage)
+            requests.append(answer.usage)
             memory.messages.append(.answer(answer.raw))
             if answer.isCutOff { throw .cutOff }
             if answer.calls.isEmpty {

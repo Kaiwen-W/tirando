@@ -1,0 +1,58 @@
+{
+  "provider": "openAI",
+  "model": "gpt-6.2-sol",
+  "asks": [
+    {
+      "question": "Why is this chord progression used?",
+      "body": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "The bass is what makes the intro feel so natural: it walks down **G–F♯–E–D–C**, one step at a time, while the chords change colour above it."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 22768,
+          "output_tokens": 266,
+          "input_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 22765
+          }
+        }
+      }
+    },
+    {
+      "question": "How do I make this bar easier?",
+      "body": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "Keep your thumb on the open strings, one crotchet at a time, and leave out the quick notes between the beats in **bar 17**. The slide into the high note is what people hear, so that one stays."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 46115,
+          "output_tokens": 450,
+          "input_tokens_details": {
+            "cached_tokens": 45335,
+            "cache_write_tokens": 774
+          }
+        }
+      }
+    }
+  ]
+}

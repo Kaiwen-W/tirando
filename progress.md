@@ -261,7 +261,7 @@ _Last updated: 2026-12-27_
 - The app is now called Tirando (chosen 2026-12-24): menus, Recent window, messages, `Info.plist` and `scripts/build-app.sh`, which installs `~/Applications/Tirando.app`. Red first: `out/rename/red.log`. Installed and pushed 2026-12-24; the old app is in the Bin. The GitHub repository is now `Kaiwen-W/tirando`.
 - App icon and logo added (approved 2026-12-24): `Brand/`, `App/Assets.xcassets`, `project.yml`; test `AppShellTests.theIconIsAGoldTOnBlack`. Red first: `out/rename/icon-red.log`. The user can upload `Brand/social-preview.png` in the GitHub repository's settings (it can't be done from the command line).
 - `README.md` (screenshots in `docs/`) and `LICENSE` (MIT, the user's choice) added 2026-12-24.
-- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 01:01, with S9.12 and the fix of S9.13; reinstalling needs the user's OK.
+- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 02:10, with S9.14 (before its commit); reinstalling needs the user's OK.
 - Your checks for S2.1 (I can't do these): double-click a .gp5 in Finder once the app is installed (`scripts/build-app.sh`, needs your OK); File › Open Recent.
 - Your checks for S2.2: pinch-zoom and ⌘+/⌘−/⌘0 in the real app; the glide when jumping.
 - Your checks for S2.3: the toolbar switch and ⌘1–⌘3 in the real app, and that the style is still chosen after quitting and reopening (needs `scripts/build-app.sh` again, with your OK).
@@ -462,6 +462,16 @@ _Last updated: 2026-12-27_
 - Live, GPT-6.2 Sol, $0.48 of the $1.00: 4 of 4 (`out/ai-check/2026-12-26-232351`), then with the final wording **11 of 11**, 6 intros and 5 variations (`-233227`); a twelfth wasn't asked, for the limit.
 - Live, Qwen4, free: 1 of 8 at first (`-231951`), 3 of 4 once unfinished bars were asked for (`-232535`), **4 of 8** with the final wording (`-232821`). It loses its way in long calls, and once wrote over bars 1–4 instead of adding four. The plan sets no target for it here.
 - The user listened to three intros and three variations (`out/s912/sound/`) and they sound fine (2026-12-27). Red first: `out/s912/red/`. Pictures: `out/s912/`. Full check: `out/s912/check.log`.
+
+### S9.14 — What it cost, and how long it took (2026-12-27)
+- Asked for by the user, and built before S9.13 is finished. Their picks from the mockups: C, 1a, 2b (plan, S9.14).
+- Engine: `AssistantPrice.swift` (built-in prices, `AssistantBill`, `AssistantTime`). `AssistantConversation.requests` keeps the tokens of each request, as a request over 272,000 tokens costs more.
+- App: `AskCost.swift` (the amount that can be clicked, and its details), `PricesSheet.swift` (Settings › AI › Prices…), and changes in `AssistantSession`, `AssistantSetting`, `AskPanelViewController`, `AskExchangeView`. Corrected prices are in the preferences under `assistantPrices`; only what differs from the built-in prices is kept.
+- The bottom of the chat is one line now, so five expectations in `AskPanelTests` have its new words ("GPT-6.2 Sol · 12,345 tokens · about $0.03" for "12,345 tokens in this chat"). The token figures are the same.
+- Found by looking at pictures and at real windows: a scroll bar over the last column of a long price list, and the first price being selected when the sheet opens, so that a stray key would have changed it. Both have a test.
+- Saved chats for pictures can say how many `seconds` an answer took; `Fixtures/assistant/cost.json` and `local-working.json` are new.
+- Pictures: `out/s914/{cost,local-working}-{light,dark}.png`, and `out/s914/app/` for the details and the prices. Red first: `out/s914/red/`. Full check: `out/s914/check.log` (955 engine tests, 508 app). The first run failed: `noKeyIsSaved` counts the saved chats, which are 18 now, not 16.
+- Not checked: the amounts against OpenAI's own usage page (needs a paid question and the user's word), and clicking in the installed app.
 
 ### S9.13 — Final check (started 2026-12-27, not finished)
 - The user said to start without Ollama; the limit with GPT-6.2 Sol is $2.00, of which about $0.28 is spent.

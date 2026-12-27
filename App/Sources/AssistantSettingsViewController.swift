@@ -29,6 +29,10 @@ final class AssistantSettingsViewController: NSViewController, NSTextFieldDelega
     let checkButton = NSButton(title: "Check", target: nil, action: nil)
     let removeButton = NSButton(title: "Remove Key", target: nil, action: nil)
     let modelPopUp = NSPopUpButton()
+    /// Only for OpenAI: a model on this Mac costs nothing.
+    let pricesButton = NSButton(title: "Prices…", target: nil, action: nil)
+    /// While it is open.
+    private(set) var prices: PricesSheet?
     let messageLabel = NSTextField(wrappingLabelWithString: "")
     let notSetUpNote = SettingsWindowController.note("Not set up. Choose who answers.")
     let privacyNote = NSTextField(wrappingLabelWithString: "")
@@ -115,6 +119,7 @@ final class AssistantSettingsViewController: NSViewController, NSTextFieldDelega
         checkButton.isEnabled = !isChecking && !typed.trimmingCharacters(in: .whitespaces).isEmpty
 
         showModels(provider, hasKey: hasKey)
+        pricesButton.isHidden = isLocal
         showMessage(isLocal: isLocal)
         privacyNote.stringValue =
             isLocal
@@ -199,6 +204,23 @@ final class AssistantSettingsViewController: NSViewController, NSTextFieldDelega
         let models = setting.models(for: provider)
         guard models.indices.contains(modelPopUp.indexOfSelectedItem) else { return }
         setting.choose(models[modelPopUp.indexOfSelectedItem], for: provider)
+    }
+
+    /// Also from the details of an amount in a chat. Before a key was checked it lists the models
+    /// whose prices are built in.
+    @objc func showPrices() {
+        guard prices == nil, let window = view.window, window.attachedSheet == nil else { return }
+        let models = setting.models(for: .openAI)
+        let sheet = PricesSheet(
+            models.isEmpty ? AssistantPrice.builtInModels : models, setting: setting)
+        sheet.onDone = { [weak self] in
+            guard let self, let prices else { return }
+            self.prices = nil
+            window.endSheet(prices.window)
+            prices.window.orderOut(nil)
+        }
+        prices = sheet
+        window.beginSheet(sheet.window)
     }
 
     @objc private func removeKey() {
@@ -291,7 +313,7 @@ final class AssistantSettingsViewController: NSViewController, NSTextFieldDelega
         }
         for (button, action) in [
             (checkButton, #selector(check)), (removeButton, #selector(removeKey)),
-            (helpLink, #selector(openHelp)),
+            (helpLink, #selector(openHelp)), (pricesButton, #selector(showPrices)),
         ] {
             button.target = self
             button.action = action
@@ -365,7 +387,8 @@ final class AssistantSettingsViewController: NSViewController, NSTextFieldDelega
         messageLabel.preferredMaxLayoutWidth = Self.controlsWidth - 24
         messageRow = row(nil, [messageIcon, spinner, messageLabel], filling: [messageLabel])
         let model = row(
-            NSTextField(labelWithString: "Model:"), [modelPopUp], filling: [modelPopUp])
+            NSTextField(labelWithString: "Model:"), [modelPopUp, pricesButton],
+            filling: [modelPopUp])
         let line = NSBox()
         line.boxType = .separator
         let lineRow = NSView()

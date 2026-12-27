@@ -129,6 +129,75 @@ import Testing
         #expect(again.model(for: .thisMac)?.id == "c")
     }
 
+    // MARK: Prices (S9.14)
+
+    private let sol = AssistantModel(id: "gpt-6.2-sol")
+
+    @Test func aCorrectedPriceIsRemembered() throws {
+        defer { tidy() }
+        var (told, toldAll) = (0, 0)
+        let watches = [
+            NotificationCenter.default.addObserver(
+                forName: AssistantSetting.pricesDidChange, object: setting, queue: nil
+            ) { _ in MainActor.assumeIsolated { told += 1 } },
+            NotificationCenter.default.addObserver(
+                forName: AssistantSetting.didChange, object: setting, queue: nil
+            ) { _ in MainActor.assumeIsolated { toldAll += 1 } },
+        ]
+        defer { watches.forEach(NotificationCenter.default.removeObserver) }
+        let builtIn = try #require(AssistantPrice.builtIn(for: sol))
+        #expect(setting.price(of: sol) == builtIn && !setting.hasChangedPrice(sol))
+        setting.setPrice(0.2, .sentAgain, of: sol)
+        #expect(
+            setting.price(of: sol) == AssistantPrice(sent: 2, sentAgain: 0.2, received: 10))
+        #expect(setting.hasChangedPrice(sol) && told == 1)
+        setting.setPrice(0.2, .sentAgain, of: sol)
+        #expect(told == 1)
+        let again = AssistantSetting(defaults: defaults, keys: keys)
+        #expect(again.price(of: sol)?.sentAgain == 0.2 && again.hasChangedPrice(sol))
+        // Other models keep theirs. As it was built in, or emptied, it isn't changed any more.
+        #expect(!setting.hasChangedPrice(AssistantModel(id: "gpt-6.1-sol")))
+        setting.setPrice(0.1, .sentAgain, of: sol)
+        #expect(!setting.hasChangedPrice(sol) && setting.price(of: sol) == builtIn)
+        setting.setPrice(3, .sent, of: sol)
+        setting.setPrice(nil, .sent, of: sol)
+        #expect(!setting.hasChangedPrice(sol) && setting.price(of: sol) == builtIn)
+        setting.setPrice(3, .sent, of: sol)
+        setting.useBuiltInPrices()
+        #expect(!setting.hasChangedPrice(sol) && setting.price(of: sol) == builtIn)
+        // Prices aren't a reason to start again with the key or the chat.
+        #expect(toldAll == 0)
+    }
+
+    /// Only once all three are known: never a guess.
+    @Test func aNewModelCanBeGivenAPrice() {
+        defer { tidy() }
+        let new = AssistantModel(id: "gpt-7-sol")
+        #expect(setting.price(of: new) == nil && !setting.hasChangedPrice(new))
+        setting.setPrice(3, .sent, of: new)
+        setting.setPrice(0, .sentAgain, of: new)
+        #expect(setting.price(of: new) == nil && setting.hasChangedPrice(new))
+        #expect(setting.price(.sent, of: new) == 3 && setting.price(.received, of: new) == nil)
+        setting.setPrice(15, .received, of: new)
+        #expect(setting.price(of: new) == AssistantPrice(sent: 3, sentAgain: 0, received: 15))
+        setting.useBuiltInPrices()
+        #expect(setting.price(of: new) == nil)
+    }
+
+    @Test func aPriceIsReadAsItIsWritten() {
+        let expected: [(String, Double?)] = [
+            ("2", 2), (" 0.10 ", 0.1), ("0,10", 0.1), ("$2.50", 2.5), (".5", 0.5), ("0", 0),
+            ("", nil), ("two", nil), ("-1", nil), ("1.2.3", nil), ("nan", nil), ("inf", nil),
+            ("1e3", nil), ("0x10", nil), ("100000", nil),
+        ]
+        for (text, value) in expected {
+            #expect(AssistantSetting.dollars(from: text) == value, "\(text)")
+        }
+        for (value, text) in [(2.0, "2.00"), (0.1, "0.10"), (0.125, "0.125"), (40, "40.00")] {
+            #expect(AssistantSetting.text(dollars: value) == text)
+        }
+    }
+
     /// The switch that gives test runs their own settings gives them their own keys too.
     @Test func testsNeverTouchTheRealKeychain() {
         #expect(AppSettings.keys is MemoryKeyStore)

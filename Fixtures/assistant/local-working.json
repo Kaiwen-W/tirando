@@ -1,0 +1,38 @@
+{
+  "provider": "thisMac",
+  "model": "qwen/qwen4-35b-a3b",
+  "asks": [
+    {
+      "question": "Why is this chord progression used?",
+      "body": {
+        "status": "completed",
+        "output": [
+          {
+            "type": "message",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "output_text",
+                "text": "The bass is what makes the intro feel so natural: it walks down **G–F♯–E–D–C**, one step at a time, while the chords change colour above it."
+              }
+            ]
+          }
+        ],
+        "usage": {
+          "input_tokens": 22900,
+          "output_tokens": 410,
+          "input_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0
+          }
+        }
+      },
+      "seconds": 82
+    },
+    {
+      "question": "How do I make this bar easier?",
+      "waits": true,
+      "seconds": 12
+    }
+  ]
+}

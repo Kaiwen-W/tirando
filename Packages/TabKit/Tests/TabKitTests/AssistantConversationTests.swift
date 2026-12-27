@@ -221,6 +221,9 @@ import Testing
         #expect(await talk.usage.total == 214)
         #expect(await Self.problem(talk, "C", song) == .keyRefused)
         #expect(await talk.usage.total == 214)
+        // Each request for itself too: what it costs depends on its length (S9.14).
+        let one = AssistantUsage(requests: 1, input: 100, cached: 60, written: 30, output: 7)
+        #expect(await talk.requests == [one, one])
     }
 
     @Test func thePlaceIsSaid() async throws {

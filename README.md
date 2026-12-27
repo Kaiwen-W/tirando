@@ -107,6 +107,8 @@ You need an OpenAI account with credit. This is separate from a ChatGPT subscrip
 2. Set a monthly limit for your project under Project settings › Limits, and choose to enforce it. OpenAI's [guide to spending limits](https://developers.openai.com/api/docs/guides/spend-limits) explains how. A budget that isn't enforced only sends you a warning.
 3. In Tirando, open Settings… › AI, choose OpenAI, paste the key and click Check. Checking is free and sends nothing about your songs. If your account has GPT-6.2 Sol, it's chosen for you.
 
+**What it costs.** Under each question you see about what the answer cost, and at the bottom of the chat the total so far, in US dollars. Click an amount to see what it's made of. These are estimates: OpenAI doesn't send the cost with an answer, so Tirando works it out from the tokens and from OpenAI's [prices](https://developers.openai.com/api/docs/pricing) of 27 December 2026. If a price has changed since, correct it under Settings… › AI › Prices…. A model whose price isn't known shows its tokens only. What you really pay is on OpenAI's usage page.
+
 **What is sent, and when.** Nothing is sent when you open Tirando, a song or Settings. When you ask something, your question goes to OpenAI with the song's notes, title and artist, and with its chord names, section names, lyrics and other text on the page. The file's name, its place on your Mac and the name of whoever wrote the tab are never sent.
 
 **What OpenAI keeps.** By its [data rules](https://developers.openai.com/api/docs/guides/your-data), as read in December 2026, OpenAI doesn't train on what is sent with an API key unless you agree to it. It can keep logs for up to 30 days to look for misuse, or longer if the law requires it. Tirando asks it not to store the conversation.
@@ -123,6 +125,8 @@ Nothing leaves your Mac this way, but the answers are weaker and slower, and the
 2. Load the model with a **context length** of at least 50,000 tokens, or 80,000 if your Mac has the memory. LM Studio's own setting is often too small for a whole song.
 3. Start LM Studio's server on its Developer page.
 4. In Tirando, open Settings… › AI, choose This Mac and click Check. The address is already filled in, unless you changed it in LM Studio.
+
+Under each question you see how long the model took. The time counts up while it works.
 
 ## What it doesn't do
 

@@ -471,11 +471,11 @@ import Testing
         let saved = SavedAnswers([says("One."), says("Two.", sent: 13_000, received: 1_000)])
         let (controller, _, ask) = try open(saved)
         defer { tidy(controller) }
-        #expect(ask.tokensLabel.stringValue == "0 tokens in this chat")
+        #expect(ask.bottomLine == "GPT-6.2 Sol · 0 tokens")
         await self.ask("One?", ask)
-        #expect(ask.tokensLabel.stringValue == "12,345 tokens in this chat")
+        #expect(ask.bottomLine == "GPT-6.2 Sol · 12,345 tokens · about $0.03")
         await self.ask("Two?", ask)
-        #expect(ask.tokensLabel.stringValue == "26,345 tokens in this chat")
+        #expect(ask.bottomLine == "GPT-6.2 Sol · 26,345 tokens · about $0.06")
         // The same chat goes on.
         #expect(await saved.sent.last?.contains("One.") == true)
     }
@@ -491,7 +491,7 @@ import Testing
         ask.newChatButton.performClick(nil)
         #expect(ask.shownTexts.isEmpty && !ask.newChatButton.isEnabled)
         #expect(ask.exampleButtons.allSatisfy { isShown($0) } && isInBox(window, ask))
-        #expect(ask.tokensLabel.stringValue == "0 tokens in this chat")
+        #expect(ask.bottomLine == "GPT-6.2 Sol · 0 tokens")
         type("Second question", ask)
         press("return", in: window)
         try await sending(2, saved)
@@ -596,7 +596,7 @@ import Testing
                 "Three?", "Bar 1",
                 "GPT-6.3 Astra starts afresh here and hasn't seen the chat above.", "Old answer.",
             ])
-        #expect(ask.tokensLabel.stringValue == "37,035 tokens in this chat")
+        #expect(ask.bottomLine == "GPT-6.3 Astra · 37,035 tokens · about $0.16")
     }
 
     // MARK: Typing

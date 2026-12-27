@@ -319,13 +319,36 @@ Covers §1.
 - [x] The README's setup steps are followed from a fresh clone.
 - Prove: `scripts/check.sh` · `scripts/musescore-check.sh <file>` · `scripts/build-app.sh`
 
+### S9.14 What it cost, and how long it took (UI)
+Asked for by the user on 2026-12-27, to be built before S9.13 is finished. Extends R18. Begins with mockups (R16).
+- Picked by the user on 2026-12-27 from [the mockups](https://claude.ai/artifact/AYYeLPY1SYh4pKP6vWDsSe) (`out/s914/cost-designs.html`): **C, 1a, 2b**.
+  - C: the amount or the time stands beside the bars, under the question ("Bars 1–8 · about $0.06", "Bar 17 · 12 s"). A click on an amount shows what it is made of. The bottom is one line: "GPT-6.2 Sol · 69,599 tokens · about $0.07"; a long name of a model is shortened, never the numbers.
+  - 1a: dollars with two decimals, and "less than $0.01" below a cent.
+  - 2b: a "Prices…" button beside the model in Settings › AI opens a sheet with every model's three prices.
+- [x] With OpenAI, each answer shows about what it cost, and the bottom of the chat the total beside the tokens. In US dollars, always as an estimate.
+- [x] With a model on this Mac, a timer counts while it works, and the time it took stays with the answer: from Return until the whole answer or edit is ready.
+- [x] Prices are built in for the 8 models of the user's account, and can be corrected in Settings › AI. A model without a known price shows tokens only, never a guess.
+- Prices from [OpenAI's page](https://developers.openai.com/api/docs/pricing), read 2026-12-27, in dollars for a million tokens (sent / sent again from the cache / received): 6.3 Astra 8 / 0.40 / 40 · 6.2 Sol 2 / 0.10 / 10 · 6.2 Astra 8 / 0.40 / 40 · 6.1 Terra 1 / 0.05 / 5 · 6.1 Sol 2 / 0.10 / 10 · 6 Luna 0.10 / 0.01 / 0.50 · 6 Sol 2 / 0.20 / 10 · 6 Astra 10 / 1 / 50. Putting tokens in the cache costs 1.25 times sending them. A request of more than 272,000 tokens costs twice as much to send and 1.5 times to receive, so the cost is worked out for each request, not for the chat's sum.
+- In a chat that changes from OpenAI to this Mac, or back, only OpenAI's part has a cost. An answer that was stopped or failed counts what is known of it.
+- A sum that leaves out a model without a known price says "at least $0.06". A corrected price counts at once, also for answers that are already in the chat, and never makes the Mac ask for the key again.
+- Tests first: engine `AssistantPriceTests`; app `AskCostTests`, `AskPanelTests`, `AssistantSettingTests`, `SettingsWindowTests`, `SavedAskTests`
+- Prove: `scripts/test-app.sh` · light and dark screenshots; one paid question to compare with OpenAI's own usage page, if the user wants it
+
+### S9.15 A question about no bar: the whole song (UI)
+Asked for by the user on 2026-12-27. Extends R1. Begins with [mockups](https://claude.ai/artifact/GmYrQAREoDterSGdjCbbv3) (R16; `out/s915/whole-song-designs.html`), not picked yet.
+- Today: every bar of the song goes with the chat anyway, and the engine knows "the whole song" (`Place.wholeSong`), but the app never uses it: the cursor always stands in a bar, so each question names one. `⌘A` in the tab comes close ("Bars 1–89").
+- [ ] A question can be asked without any bar. It is then about the whole song, and says so above the box and under the question.
+- [ ] "This bar" and selected bars keep working.
+- Tests first: app `AskPanelTests`
+- Prove: `scripts/test-app.sh` · light and dark screenshots
+
 ## 7. Risks, migration and rollback
 
 | Risk | How it's handled |
 |---|---|
 | An edit silently loses something in the file | S9.1's equality test on every bar; the save-and-reread check before every comparison; ⌘Z; the existing `.bak` file |
 | It passes the checks but sounds bad | Comparison, Play and Discard. The user judges real edits in S9.7 to S9.13. |
-| Cost surprises | 10 rounds at most, caching, tokens shown, README advice to set a spending limit at OpenAI |
+| Cost surprises | 10 rounds at most, caching, tokens and cost shown (S9.14; built-in prices can go out of date, so they are dated and can be corrected), README advice to set a spending limit at OpenAI |
 | The key leaks | Keychain only; never in logs, errors, fixtures or arguments. Saved answers are searched for keys before they are committed. |
 | A song file contains text meant to steer the AI | The AI has only the two tools, on a copy of the open song. It can't reach files or other addresses. |
 | The assistant works while the player edits (concurrency) | It only touches a copy; the lock and the "song has changed" check guard Keep. |
