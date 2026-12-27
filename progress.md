@@ -235,7 +235,7 @@ _Last updated: 2026-12-27_
 - S7.5 (C; approved 2026-12-23): Tab Editor › Settings… (⌘,). `SettingsWindowController`, `AppearanceTile`, `FolderPopUp` (shared with the export box), `Song.sample()`, `ExportSetting.didChange`. Red first: `out/s75/red/`. 658 engine and 340 app tests pass; `scripts/check.sh`: `ALL CHECKS PASSED`.
 
 ## Next
-- **S9.13, final check** ([plans/ai-assistant/plan.md](plans/ai-assistant/plan.md) §6), started 2026-12-27, without Ollama. Waiting for the user to try the four requests in the window of the installed app. Where things stand: [HANDOFF.md](HANDOFF.md).
+- **M9, the AI assistant, is done** (S9.1–S9.15, 2026-12-27). Nothing is planned after it; ask the user what comes next. Still theirs to decide: removing the test key from the Keychain (`tirando-spike`).
 - M9's spike (its folder with the runner and sound clips, its branch, and its test key in the Keychain) was deleted on 2026-12-25, as the user asked. What it showed is in the plan, §4, and in `tested-prompt.md`.
 - The user listened to the spike's before and after clips (thumps, ring on, simplify) and they sound right (2026-12-24), so S9.2 and S9.4 keep those rules.
 - Your checks for M8 in the installed app, on a copy of a song: ⇧, and ⇧. on the real keyboard; swing on a few bars and the Swing slider, by ear; ⇧W then K, G or N on a note, a rest and a selection, then ⌘Z; the three stand-in sounds, by ear; Guitar hits in Settings with a song open.
@@ -482,7 +482,7 @@ _Last updated: 2026-12-27_
 - Checked: lint, 955 engine tests, writer check, 521 app tests, all passed (`scripts/check.sh`: `ALL CHECKS PASSED`, `out/s915/check.log`).
 - Pictures: `out/s915/{bar,whole-song,answered}-{light,dark}.png`. Not asked live: no real question about the whole song was sent from the app.
 
-### S9.13 — Final check (started 2026-12-27, not finished)
+### S9.13 — Final check (done 2026-12-27)
 - The user said to start without Ollama; the limit with GPT-6.2 Sol is $2.00, of which about $0.28 is spent.
 - Through `tabtool ask`, not the app window: the three edits of plan §1 pass `ai-check.py`'s rules on both songs, one try each, Sol 6 of 6 (`out/ai-check/2026-12-27-002335`) and Qwen4 6 of 6 (`-002351`). The button's words, "Write a variation of these bars", pass `judge_music` 4 of 4. "Why is this chord progression used?" is answered for both songs; Qwen4's answer about No Punctuation loses its thread and is wrong about the circle of fifths, and it writes "quarter notes" although the prompt asks for British names.
 - MuseScore opens all 16 saved edits (`out/s913/sol/`, `out/s913/qwen4/`).
@@ -495,4 +495,8 @@ _Last updated: 2026-12-27_
 - The context a song needs in LM Studio is worked out from what is sent, and the instructions are shorter now: Soft Spot's first question needs "about 38,000 tokens", and in the middle of an edit still 39,000. `everyProblemHasItsMessage` checks both moments, so it now expects both figures (allowed by the user, 2026-12-27).
 - New clips, original, Qwen4 before, Qwen4 now: `out/s913/sound/new-*.wav`; the user says they are fine (2026-12-27). Red first: `out/s913/red/`.
 - Full check: `out/s913/check.log`.
-- Left: the four requests in the installed app (macOS doesn't let the assistant control windows here), and the user's verdict on them.
+- The user tried the four requests in the installed app: "the four requests worked" (2026-12-27).
+- No tab saved from the app window was found, so MuseScore opened only the 16 files of `tabtool ask`; the app saves with the same `GP5.write`.
+- Before the last commit, which only changes notes: `scripts/check.sh` had passed on this code (`out/s915/check.log`). Lint, engine and writer check ran again (`out/s913/check-engine-final.log`); the app tests didn't, as the user's Tirando was open.
+- LM Studio is as it was before: Qwen4 unloaded, server stopped.
+- Not checked: the amounts against OpenAI's own usage page; a tab saved from the app window, in MuseScore; Ollama.

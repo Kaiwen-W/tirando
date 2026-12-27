@@ -1,10 +1,10 @@
-# Tirando handoff · 27 December 2026 (S9.12, S9.14 and S9.15 done, S9.13 under way)
+# Tirando handoff · 27 December 2026 (M9 done)
 
 ## 1. Goal
-M9, AI assistant. Only slice **S9.13 "Final check"** ([plan](plans/ai-assistant/plan.md) §6) is left: the four requests of plan §1 in the installed app on both songs, MuseScore, and the README's setup from a fresh clone.
+M9, AI assistant ([plan](plans/ai-assistant/plan.md)): done, S9.1 to S9.15. No next milestone is planned.
 
 ## 2. Status
-S9.12 is done and pushed. S9.13 is under way, without Ollama (the user's choice): everything that doesn't need the app window is done, see S9.13 in progress.md.
+S9.13 was finished on 27 December, without Ollama (the user's choice). They tried the four requests in the installed app, and they worked.
 
 ## 3. Done this session
 - Committed: S9.1 `9723f42`, S9.2 `359befa`, S9.3 `bc968af`, S9.4 `e4fd573`, S9.5 `6c72970`, S9.6 `dc3e960`, S9.7 `71fe1dd`, key to the marks `5c2dfc9`, S9.8 `4d96e2e`, S9.9 `1f95d34`, S9.10 `abd748d`, S9.11 `a6483fe`. S9.12 `c5f7549`. All pushed.
@@ -16,9 +16,7 @@ S9.12 is done and pushed. S9.13 is under way, without Ollama (the user's choice)
   - `scripts/ai-check.py`: `intro`, `variation`, `judge_music`. Tests, README, AGENTS.md (one command line), plan, tested-prompt and progress.md go with it.
 
 ## 4. In progress
-S9.15 (ask about no bar, so the whole song) is built to the user's pick, A and 1a: `AskPanelViewController.swift`, `QuestionBox.swift`, `ScoreViewController.onPlacedByHand`, tests in `AskWholeSongTests`. S9.14 (`f20db44`) and S9.15 are committed, pushed and in the installed app (27 December, 13:35).
-
-S9.13 waits for the user to try the four requests in the installed app. What they heard as wrong in Qwen4's clips is fixed (`SimplerBars.swift`, `AssistantHints.swift`, `AssistantPrompt.swift`, `ai-check.py`), and they say the new clips are fine. The fix is committed (`0f6ba18`) and pushed. See S9.13 in progress.md.
+Nothing. S9.14 (`f20db44`) and S9.15 (`72e5530`) are pushed and in the installed app (27 December, 13:35).
 
 ## 5. Verification
 - `scripts/check.sh` on S9.12: **`ALL CHECKS PASSED`**. Engine: 942 tests in 64 suites. App: 483 passed, 0 failed, 0 skipped (462 tests). Log: `out/s912/check-commit.log`.
@@ -49,16 +47,12 @@ S9.13 waits for the user to try the four requests in the installed app. What the
 - Quick loops (git-ignored): `out/s97/e.sh <Suite>…` (engine), `out/s97/t.sh <Suite>…` (app). Add `</dev/null` to commands; `ls` is aliased, use `/bin/ls`. Never run two xcodebuild builds at once.
 - In the pictures the chat says "Bar 1" under the question: they are staged with `--ask`, which leaves the cursor there.
 - Known and left alone: a removed note is squeezed in between its neighbours in the comparison (bar 10 in `variation-light.png`). The user was told, and offered more room.
-- `~/Applications/Tirando.app` was built on 27 December at 01:01, with S9.12 and the fix of S9.13.
-- LM Studio's server is running with Qwen4 loaded, for the user to try the app; stop both afterwards.
+- `~/Applications/Tirando.app` was built on 27 December at 13:35, with everything of M9.
+- LM Studio: Qwen4 is unloaded and the server stopped, as before S9.13. App tests may close the user's open Tirando (not certain): run them when it is closed.
 
 ## 9. Next steps
-0. S9.14 (cost and time in the chat) is built, see progress.md. Not committed yet: the user sees the pictures first. Installed on 27 December at 02:10.
-1. The user tries the four requests in the installed app, on both songs, with Sol and Qwen4. Files they save go through `scripts/musescore-check.sh`.
-2. Fix what is wrong (failing test first), then tick the first and third boxes of S9.13 in the plan.
-3. Ask before pushing: the user's word to push was for S9.12.
+1. Ask the user what comes next.
+2. Optional, if they want it: one paid question to compare the cost shown with OpenAI's usage page.
 
 ## 10. Questions for the user
-- How did the four requests go in the app window?
-- Push the S9.13 commit?
-- Remove the test key from the Keychain once S9.13 is done? Recommended: yes.
+- Remove the test key from the Keychain (`tirando-spike`)? Recommended: yes, as M9 is done.

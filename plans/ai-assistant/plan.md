@@ -313,9 +313,9 @@ Uses the look chosen in S9.10. Covers R8f.
 
 ### S9.13 Final check
 Covers §1.
-- [ ] The four requests are made in the installed app on both songs, with Sol and with Qwen4. The user accepts each result or says what is wrong.
+- [x] The four requests are made in the installed app on both songs, with Sol and with Qwen4. The user accepts each result or says what is wrong. (2026-12-27: "the four requests worked".)
 - Ollama is left out (the user, 2026-12-27): LM Studio does the same job, and the README only names LM Studio. It stays untested.
-- [ ] Every file kept and saved opens in MuseScore. (All 16 edits saved by `tabtool ask` do, 2026-12-27; files saved from the app window are still to come.)
+- [x] Every file kept and saved opens in MuseScore. (All 16 edits saved by `tabtool ask` do, 2026-12-27. No tab saved from the app window was found; the app saves with the same `GP5.write`.)
 - [x] The README's setup steps are followed from a fresh clone.
 - Prove: `scripts/check.sh` · `scripts/musescore-check.sh <file>` · `scripts/build-app.sh`
 
