@@ -468,6 +468,15 @@ extension AssistantCommandTests {
                 "Look for mistakes in these bars, without changing anything",
                 "Look for mistakes in the whole song, without changing anything",
             ])
+        #expect(
+            places.map(AssistantExtra.writeVariation.request) == [
+                "Write a variation of this bar", "Write a variation of this bar",
+                "Write a variation of these bars", "Write a variation of the whole song",
+            ])
+        #expect(
+            AssistantExtra.Group.edits.extras == [
+                .nameChords, .suggestFingering, .simplify, .writeVariation,
+            ])
         #expect(AssistantExtra.Group.answers.extras == [.practiceAdvice, .spotMistakes])
         for extra in AssistantExtra.allCases {
             #expect(!extra.title.isEmpty && extra.explanation.hasSuffix("."))

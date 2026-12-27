@@ -80,13 +80,16 @@ Every technique is also in the menus, with its shortcut.
 
 Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. Its answers can be wrong.
 
-Five requests are ready to use, in the empty chat and later under Ideas. A click writes the request in the box, where you can change it before you press Return.
+Six requests are ready to use, in the empty chat and later under Ideas. A click writes the request in the box, where you can change it before you press Return.
 
 - **Name chords** writes the names of chords that have none yet.
 - **Suggest fingering** gives every fretted note a finger of the fretting hand.
 - **Simplify** leaves out notes, and keeps the tune and the bass.
+- **Write a variation** plays the bars you chose another way, with the same chords and a tune you still recognise.
 - **Practice advice** says what is hard and how to work on it.
 - **Spot mistakes** looks for notes and chord names that seem to be slips. It only tells you, and it can miss some or be wrong about others. To have one put right, ask for it, for example “Fix the one in bar 12”.
+
+You can ask for new music in your own words too, such as “Write a 4-bar intro”. New bars push the others along, with their section names, lyrics and repeats. A model on your own Mac often gets new music only half right.
 
 Bars named in an answer are blue. Click one to see it in the tab; the cursor stays where it is.
 

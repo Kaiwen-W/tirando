@@ -6,6 +6,7 @@
     scripts/ai-check.py --local --tries 3
     scripts/ai-check.py --only chords,fingering --limit 1.00
     scripts/ai-check.py --only simplify,mistakes --limit 1.50
+    scripts/ai-check.py --only intro,variation --limit 1.00
     scripts/ai-check.py --again out/ai-check/<folder>     judges saved results anew; asks nothing
 
 GOES ONLINE and costs money, unless --local: it sends the two songs in gp5-examples to OpenAI.
@@ -44,6 +45,10 @@ EDITS = {
     ("simplify", "no-punctuation"): ("Simplify this bar", ["--bar", "4"], (4, 4)),
     ("ring", "soft-spot"): (RING, ["--bar", "2"], (2, 6)),
     ("ring", "no-punctuation"): (RING, ["--bar", "2"], (2, 6)),
+    ("intro", "soft-spot"): ("Write a 4-bar intro", [], (1, 4)),
+    ("intro", "no-punctuation"): ("Write a 4-bar intro", [], (1, 4)),
+    ("variation", "soft-spot"): ("Give me a variation of bars 9–12", ["--bars", "9-12"], (9, 12)),
+    ("variation", "no-punctuation"): ("Give me a variation of bars 9–12", ["--bars", "9-12"], (9, 12)),
 }
 # The ready-made requests, as the app writes them. Each is asked about a copy (S9.10).
 MISTAKES = "Look for mistakes in the whole song, without changing anything"
@@ -190,6 +195,8 @@ def judge(request, song, answer, before, after):
     changes = answer["changes"]
     if not changes:
         return ["changed nothing"]
+    if request in ("intro", "variation"):
+        return judge_music(request, first, last, answer, before, after)
     wrong = []
     if changes["settings"]:
         wrong.append("changed settings: " + "; ".join(changes["settings"][:2]))
@@ -231,6 +238,51 @@ def judge(request, song, answer, before, after):
                  if {"loudness", "fingering"} & set(n["kinds"]) and "moved" not in n["kinds"]]
         if gone:
             wrong.append("lost: " + "; ".join(gone[:2]))
+    if not answer["said"].strip():
+        wrong.append("no explanation")
+    return wrong
+
+
+# ---- New music
+
+G_MAJOR = {0, 2, 4, 6, 7, 9, 11}  # Both songs are in G.
+
+
+def judge_music(request, first, last, answer, before, after):
+    """What can be checked of new bars and of a variation. Whether it is good is for the ear."""
+    wrong, changes, bars = [], answer["changes"], range(first, last + 1)
+    if request == "intro":
+        if [new for old, new in changes["bars"] if old is None] != list(bars):
+            wrong.append(f"added bars {[new for old, new in changes['bars'] if old is None]}")
+        if [after.get(bar + len(bars)) for bar in before] != list(before.values()):
+            wrong.append("the song after it isn't as it was")
+        if gone := [text for text in changes["settings"] if "section" not in text]:
+            wrong.append("changed settings: " + "; ".join(gone[:2]))
+        widest = 4
+    else:
+        if sorted(new or 0 for _, new in changes["bars"]) != list(bars) or len(after) != len(before):
+            wrong.append(f"changed bars {[new for _, new in changes['bars']]}")
+        if changes["settings"]:
+            wrong.append("changed settings: " + "; ".join(changes["settings"][:2]))
+        if gone := [text for text in changes["beats"] if "chord name" in text and not text.endswith("added")]:
+            wrong.append("chord names: " + "; ".join(gone[:2]))
+        both = [kept(before[bar], after[bar]) for bar in bars if bar in after]
+        for name, part, least in (("tune", 0, 0.5), ("bass", 1, 0.75)):
+            have, had = sum(k[part][0] for k in both), sum(k[part][1] for k in both)
+            if have < least * had:
+                wrong.append(f"only {have} of {had} {name} notes kept")
+        widest = max(4, *(stretch(before[bar]) for bar in bars))
+    for bar in bars:
+        new = after.get(bar, {"melody": [], "thumb": []})
+        if empty := [voice for voice in new if not any(notes for _, notes, _ in new[voice])]:
+            wrong.append(f"bar {bar}: nothing in the {' and '.join(empty)}")
+        if stretch(new) > widest:
+            wrong.append(f"bar {bar}: a stretch of {stretch(new)} frets")
+    pitches = [midi(note["pitch"]) % 12 for bar in bars for voice in after.get(bar, {}).values()
+               for _, notes, _ in voice for note in notes if note["pitch"]]
+    if outside := sum(pitch not in G_MAJOR for pitch in pitches):
+        if outside > 0.1 * len(pitches):
+            wrong.append(f"{outside} of {len(pitches)} notes outside the key")
     if not answer["said"].strip():
         wrong.append("no explanation")
     return wrong
@@ -579,7 +631,8 @@ def main():
         if not os.environ.get("OPENAI_API_KEY"):
             sys.exit("Put the OpenAI key in the environment as OPENAI_API_KEY first.")
     wanted = options.only.split(",")
-    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache", "chords", "fingering", "mistakes"}:
+    if unknown := set(wanted) - {"thumps", "simplify", "ring", "cache", "chords", "fingering", "mistakes",
+                                    "intro", "variation"}:
         sys.exit(f"No such check: {', '.join(sorted(unknown))}")
 
     # Builds it; after that the tool itself is run, so that questions can be asked side by side.

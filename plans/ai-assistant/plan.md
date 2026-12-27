@@ -302,9 +302,12 @@ Uses the look chosen in S9.10. Covers R8c, R8d, R8e. For Simplify with a local m
 
 ### S9.12 New bars and variations (UI)
 Uses the look chosen in S9.10. Covers R8f.
-- [ ] "Write a 4-bar intro" adds 4 bars that add up, in the song's key and time, and the comparison shows them as added.
-- [ ] "Give me a variation of bars 9–12" changes only those bars.
-- [ ] Section names, repeats and lyrics after new bars stay with their own bars.
+- [x] "Write a 4-bar intro" adds 4 bars that add up, in the song's key and time, and the comparison shows them as added.
+- [x] "Give me a variation of bars 9–12" changes only those bars.
+- [x] Section names, repeats and lyrics after new bars stay with their own bars.
+- "Write a variation" (picked by the user) changes the bars that were chosen; the line under it is "The same bars, played another way." Other new bars are asked for in the player's own words.
+- How to write new bars or a variation goes with a question that asks for them (`AssistantHints`). What is left half done is asked for once: bars of a variation that are as they were, new bars with nothing in a voice.
+- New notes in an empty voice are as loud as the bars around usually are.
 - Tests first: `AssistantCommandTests`, `ComparisonTests`
 - Prove: `scripts/test.sh AssistantCommandTests` · `scripts/test-app.sh`; the user listens to three of each
 

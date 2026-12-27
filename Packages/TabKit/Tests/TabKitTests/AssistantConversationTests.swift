@@ -484,6 +484,80 @@ import Testing
         }
     }
 
+    /// How to write music goes with a question that wants some, and with no other (S9.12).
+    @Test(arguments: [
+        ("Write a 4-bar intro", "new"), ("Add an ending", "new"),
+        ("Can you add 2 bars here?", "new"),
+        ("Compose a short new bridge before the chorus", "new"), ("Give me an outro", "new"),
+        ("Write a variation of these bars", "variation"),
+        ("Give me a variation of bars 9–12", "variation"), ("Vary this bar", "variation"),
+        ("Make the intro easier", ""), ("Add a thump to the intro", ""),
+        ("Write chord names in these bars", ""), ("Add 2 thumps in this bar", ""),
+        ("Why does the ending work?", ""), ("Suggest a fingering for these bars", ""),
+        ("Name the chords in the intro", ""), ("What is hard in these bars?", ""),
+    ])
+    func aQuestionForMusicSaysHowToWriteIt(question: String, kind: String) {
+        let hint = AssistantHints.text(for: question) ?? ""
+        #expect(hint.contains("How to write new bars") == (kind == "new"))
+        #expect(hint.contains("How to write a variation") == (kind == "variation"))
+    }
+
+    private func rewrites(_ bars: String...) -> SavedAnswers.Saved {
+        calls("rewrite_bars", "{\"bars\": [\(bars.joined(separator: ", "))]}")
+    }
+
+    private func bar(_ number: Int, melody: String = "1/2 e3; 1/2 e2") -> String {
+        #"{"bar": \#(number), "melody": "\#(melody)", "thumb": "1/2 E3; 1/2 D0"}"#
+    }
+
+    /// A variation of four bars that left two as they were is asked for the others, once (S9.12).
+    @Test func aVariationIsOfAllTheBars() async throws {
+        let song = try softSpot()
+        let place = AssistantConversation.Place.selection(8...11)
+        let half = SavedAnswers([
+            rewrites(bar(9), bar(11)), says("Done."), rewrites(bar(10), bar(12)), says("All four."),
+        ])
+        let reply = try await conversation(half).ask(
+            "Write a variation of these bars", about: place, song: song)
+        let changed = try #require(reply.proposal).changes.bars.compactMap(\.after)
+        #expect(changed == [8, 9, 10, 11] && reply.said == "All four." && reply.notes.isEmpty)
+        #expect(await half.lastMessages[2].contains("bars 10, 12 are as they were"))
+        // It may have its reasons: what there is, is shown, and said.
+        let stubborn = SavedAnswers([
+            rewrites(bar(9), bar(10), bar(11)), says("Done."), says("Enough."),
+        ])
+        let short = try await conversation(stubborn).ask(
+            "Write a variation of these bars", about: place, song: song)
+        #expect(short.proposal != nil && short.said == "Enough.")
+        #expect(short.notes == ["Bar 12 is as it was."])
+        // Other changes needn't be in every bar.
+        let other = SavedAnswers([rewrites(bar(9)), says("Done.")])
+        let simple = try await conversation(other).ask(
+            "Simplify these bars", about: place, song: song)
+        #expect(simple.said == "Done." && simple.notes.isEmpty)
+    }
+
+    /// New bars that were asked for need music in both voices; rests that were asked for don't.
+    @Test func newBarsAreFilled() async throws {
+        let song = try softSpot()
+        let room = edits(#"{"op": "insert_bars", "from_bar": 1, "value": "2"}"#)
+        let empty = SavedAnswers([
+            room, says("Done."), rewrites(bar(1), bar(2, melody: "1/1 rest")), says("Now."),
+        ])
+        let reply = try await conversation(empty).ask(
+            "Write a 2-bar intro", about: .cursor(bar: 0), song: song)
+        #expect(await empty.lastMessages[2].contains("bars 1–2 have no melody and no thumb"))
+        #expect(reply.said == "Now." && reply.notes == ["Bar 2 has no melody."])
+        let whole = SavedAnswers([room, rewrites(bar(1), bar(2)), says("Done.")])
+        let full = try await conversation(whole).ask(
+            "Write a 2-bar intro", about: .cursor(bar: 0), song: song)
+        #expect(full.said == "Done." && full.notes.isEmpty)
+        let rests = SavedAnswers([room, says("Two empty bars.")])
+        let plain = try await conversation(rests).ask(
+            "Insert empty bars at the start", about: .cursor(bar: 0), song: song)
+        #expect(plain.said == "Two empty bars." && plain.notes.isEmpty)
+    }
+
     /// Qwen4 names chords after their bass alone, so it gets names worked out by the app (S9.10).
     @Test func onlyALocalModelGetsChordNamesToStartFrom() async throws {
         var song = try softSpot()

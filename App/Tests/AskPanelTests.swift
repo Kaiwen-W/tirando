@@ -300,13 +300,15 @@ import Testing
         defer { tidy(controller) }
         #expect(
             ask.ideaRows.map(\.title) == [
-                "Name chords", "Suggest fingering", "Simplify", "Practice advice", "Spot mistakes",
+                "Name chords", "Suggest fingering", "Simplify", "Write a variation",
+                "Practice advice", "Spot mistakes",
             ])
         #expect(
             ask.ideaRows.map(\.explanation) == [
                 "Writes the names of chords that have none yet.",
                 "Says which finger of the fretting hand plays each note.",
                 "Fewer notes, the same tune and bass.",
+                "The same bars, played another way.",
                 "What is hard here, and how to work on it.",
                 "Notes that look like slips. It only tells you.",
             ])
@@ -347,11 +349,11 @@ import Testing
             let items = try ideas(ask)
             #expect(
                 items.map(\.title) == [
-                    "Changes the song", "Name chords", "Suggest fingering", "Simplify", "",
-                    "Only answers", "Practice advice", "Spot mistakes",
+                    "Changes the song", "Name chords", "Suggest fingering", "Simplify",
+                    "Write a variation", "", "Only answers", "Practice advice", "Spot mistakes",
                 ])
-            #expect(items.indices.filter { items[$0].isSectionHeader } == [0, 5])
-            #expect(items.indices.filter { items[$0].isSeparatorItem } == [4])
+            #expect(items.indices.filter { items[$0].isSectionHeader } == [0, 6])
+            #expect(items.indices.filter { items[$0].isSeparatorItem } == [5])
             #expect(
                 items.filter { !$0.isSectionHeader && !$0.isSeparatorItem }
                     .allSatisfy { $0.image != nil && $0.subtitle == nil })
@@ -380,8 +382,9 @@ import Testing
         try setUp(.thisMac)
         let (controller, _, ask) = try open()
         defer { tidy(controller) }
-        #expect(ask.ideaRows.map(\.warning) == [warning, nil, nil, nil, nil])
-        #expect(try ideas(ask).map(\.subtitle) == [nil, warning, nil, nil, nil, nil, nil, nil])
+        #expect(ask.ideaRows.map(\.warning) == [warning, nil, nil, nil, nil, nil])
+        #expect(
+            try ideas(ask).map(\.subtitle) == [nil, warning, nil, nil, nil, nil, nil, nil, nil])
         // Another one is chosen in Settings while the song is open.
         setting.provider = .openAI
         #expect(ask.ideaRows.allSatisfy { $0.warning == nil })
@@ -391,7 +394,7 @@ import Testing
     @Test func thereAreNoIdeasBeforeSomeoneCanAnswer() throws {
         let (controller, _, ask) = try open()
         defer { tidy(controller) }
-        #expect(ask.ideaRows.count == 5)
+        #expect(ask.ideaRows.count == 6)
         #expect(ask.ideaRows.allSatisfy { !isShown($0) } && !isShown(ask.ideasButton))
         #expect(ask.ideaHeadings.allSatisfy { !isShown($0) })
     }

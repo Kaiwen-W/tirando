@@ -8,6 +8,7 @@ extension AssistantExtra {
             case .nameChords: "squareshape.split.3x3"
             case .suggestFingering: "hand.raised"
             case .simplify: "line.3.horizontal.decrease"
+            case .writeVariation: "shuffle"
             case .practiceAdvice: "metronome"
             case .spotMistakes: "magnifyingglass"
             }

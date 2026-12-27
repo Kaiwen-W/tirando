@@ -213,6 +213,66 @@ import Testing
         #expect(bars(view).isEmpty && view.emptyText == "None of these bars are in the song yet.")
     }
 
+    private static func bar(_ number: Int, _ melody: String, _ thumb: String) -> String {
+        #"{"bar": \#(number), "melody": "\#(melody)", "thumb": "\#(thumb)"}"#
+    }
+
+    /// "Write a 4-bar intro" (S9.12): shown and heard as added, and everything after it moves on.
+    @Test func anIntroIsShownAsAdded() async throws {
+        let one = try AssistantWindow([
+            SavedAnswers.edits(#"{"op": "insert_bars", "from_bar": 1, "value": "4"}"#),
+            SavedAnswers.rewrites(
+                Self.bar(1, "1/1 e3", "1/2 E3 {chord G}; 1/2 D0"),
+                Self.bar(2, "1/1 e2", "1/2 E2 {chord D/F#}; 1/2 D0"),
+                Self.bar(3, "1/1 e0", "1/2 E0 {chord Em}; 1/2 D2"),
+                Self.bar(4, "1/1 B1", "1/2 A3 {chord C}; 1/2 D2")),
+            SavedAnswers.says("An intro of four bars."),
+        ])
+        defer { one.tidy() }
+        let song = one.score.song
+        let sections = SongOverview(song, fileName: "").sections.map(\.bar)
+        await one.ask("Write a 4-bar intro")
+        #expect(one.comparison.isOpen && one.score.song == song)
+        #expect(bars(one.comparison) == [1, 2, 3, 4])
+        #expect(one.comparison.summary == "Bars 1–4 added")
+        #expect(one.comparison.keyWords == ["Added"] && one.comparison.marksShown.key == [.added])
+        #expect(one.comparison.playButton.isEnabled)
+        one.comparison.show(.before)
+        #expect(one.comparison.emptyText == "None of these bars are in the song yet.")
+        #expect(!one.comparison.playButton.isEnabled)
+
+        one.comparison.keepButton.performClick(nil)
+        let kept = one.score.song
+        #expect(kept.measureHeaders.count == song.measureHeaders.count + 4)
+        #expect(kept.tracks[0].measures.dropFirst(4) == song.tracks[0].measures[...])
+        #expect(SongOverview(kept, fileName: "").sections.map(\.bar) == sections.map { $0 + 4 })
+        one.score.undoEdit(nil)
+        #expect(one.score.song == song)
+    }
+
+    /// Only the bars of a variation are shown, next to what they were.
+    @Test func aVariationIsShownOverTheSameBars() async throws {
+        let one = try AssistantWindow([
+            SavedAnswers.rewrites(
+                Self.bar(9, "1/2 e3; 1/2 e2", "1/2 E3; 1/2 D0"),
+                Self.bar(10, "1/2 e2; 1/2 e0", "1/2 E2; 1/2 D0")),
+            SavedAnswers.says("Slower, with longer notes."),
+        ])
+        defer { one.tidy() }
+        let song = one.score.song
+        await one.ask("Give me a variation of bars 9 and 10")
+        #expect(bars(one.comparison) == [9, 10])
+        one.comparison.show(.before)
+        #expect(bars(one.comparison) == [9, 10] && one.comparison.emptyText == nil)
+        one.comparison.keepButton.performClick(nil)
+        let kept = one.score.song
+        #expect(kept.measureHeaders == song.measureHeaders)
+        #expect(
+            kept.tracks[0].measures.indices.filter {
+                kept.tracks[0].measures[$0] != song.tracks[0].measures[$0]
+            } == [8, 9])
+    }
+
     // MARK: Hearing it (S9.8)
 
     @Test func eitherVersionCanBeHeard() async throws {

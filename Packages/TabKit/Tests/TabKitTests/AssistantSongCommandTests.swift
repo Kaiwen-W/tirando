@@ -629,6 +629,80 @@ extension AssistantCommandTests {
         #expect(isGood(end.song, from: four), "\(end.text)")
     }
 
+    private func rewrite(_ song: Song, _ bars: String...) -> AssistantTools.Answer {
+        AssistantTools.run(
+            "rewrite_bars", arguments: "{\"bars\": [\(bars.joined(separator: ","))]}", on: song,
+            track: 0)
+    }
+
+    /// `count` new bars before `bar`, with music in each.
+    private func composed(_ song: Song, before bar: Int, _ count: Int) -> AssistantTools.Answer {
+        let room = edit(song, command("insert_bars", bar, value: "\(count)"))
+        let bars = (bar..<bar + count).map {
+            #"{"bar": \#($0), "melody": "1/2 e3; 1/2 e2", "thumb": "1/2 E3 {chord G}; 1/2 D0"}"#
+        }
+        return AssistantTools.run(
+            "rewrite_bars", arguments: "{\"bars\": [\(bars.joined(separator: ","))]}",
+            on: room.song, track: 0)
+    }
+
+    /// New bars push the others on with all they have (S9.12): taken out again, the song is as it
+    /// was. Sections, words, repeats, endings, signs, tempo, feel and the key.
+    @Test(arguments: [1, 2, 3, 4, 5])
+    func whatIsThereStaysWithItsBars(place: Int) throws {
+        let full = edit(
+            four, command("set_section", 1, value: "Verse"),
+            command("set_lyrics", 2, 3, value: "Love me ten-der _ love me"),
+            command("add_mark", 2, mark: "repeatStart"),
+            command("add_mark", 3, mark: "repeatEnd", value: "2"),
+            command("add_mark", 4, mark: "segno"), command("add_mark", 3, mark: "doubleBar"),
+            command("set_tempo", 3, value: "80"), command("set_feel", 2, value: "swungQuavers"))
+        #expect(!full.text.contains("REFUSED"), "\(full.text)")
+        let longer = composed(full.song, before: place, 4)
+        #expect(!longer.text.contains("REFUSED") && isGood(longer.song, from: full.song))
+        #expect(longer.song.measureHeaders.count == 8)
+        let at = { (bar: Int) in bar < place ? bar : bar + 4 }
+        #expect(
+            longer.song.measureHeaders.map { $0.marker?.title }
+                == (1...8).map { $0 == at(1) ? "Verse" : $0 == at(3) ? "Chorus" : nil })
+        #expect(
+            longer.song.lyricWords(track: 0).map { "\($0.text) \($0.note.bar + 1)" }
+                == full.song.lyricWords(track: 0).map { "\($0.text) \(at($0.note.bar + 1))" })
+        #expect(longer.song.header.directions[SongDirection.segno.rawValue] == Int16(at(4)))
+        let back = edit(longer.song, command("delete_bars", place, place + 3)).song
+        #expect(back == full.song)
+    }
+
+    /// The same with every sign a real song has, and its lyrics.
+    @Test(arguments: ["gp5-examples/soft-spot.gp5", "gp5-examples/no-punctuation.gp5"])
+    func anIntroChangesNothingInARealSong(path: String) throws {
+        let song = try load(path)
+        let longer = composed(song, before: 1, 4)
+        #expect(isGood(longer.song, from: song))
+        #expect(longer.song.tracks[0].measures.dropFirst(4) == song.tracks[0].measures[...])
+        #expect(
+            signature(longer.song, 1) == signature(song, 1)
+                && tempo(longer.song, 1) == tempo(song, 1))
+        #expect(edit(longer.song, command("delete_bars", 1, 4)).song == song)
+    }
+
+    /// As loud as the bars around them usually are, not as the one accent beside them.
+    @Test func newBarsAreAsLoudAsTheSong() throws {
+        let song = edit(
+            four, command("set_loudness", 1, 4, value: "mf"),
+            command("set_loudness", 1, beats: [1], voice: "melody", value: "ff"),
+            command("set_loudness", 4, beats: [4], voice: "melody", value: "ff")
+        ).song
+        for place in [1, 5] {
+            let longer = composed(song, before: place, 1).song
+            #expect(level(longer, bar: place) == ["mf", "mf"], "before bar \(place)")
+        }
+        // A bar with notes keeps theirs, and a note between them is as loud as the one before.
+        let varied = rewrite(
+            song, #"{"bar": 1, "melody": "1/8 e3; 1/8 e0; 1/4 e5; 1/4 e7; 1/4 e8", "thumb": null}"#)
+        #expect(level(varied.song) == ["ff", "ff", "mf", "mf", "mf"], "\(varied.text)")
+    }
+
     @Test func barsAreDeleted() throws {
         let done = edit(four, command("delete_bars", 2, 3))
         #expect(frets(done.song) == [[3, 5, 7, 8], [5, 5, 5, 5]])

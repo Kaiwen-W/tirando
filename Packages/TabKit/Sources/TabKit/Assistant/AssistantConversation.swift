@@ -178,8 +178,8 @@ public actor AssistantConversation {
         var told = facts.isEmpty ? [] : ["Facts worked out by the app, which are right:\n" + facts]
         let names = service.isLocal ? ChordGuess.text(for: place, in: song, track: track) : ""
         if !names.isEmpty { told.append(names) }
-        if let hint = AssistantHints.text(for: question) {
-            told.append(hint)
+        if let hint = AssistantHints.text(for: question) { told.append(hint) }
+        if AssistantHints.kind(of: question) == .mistakes {
             let odd = SuspectPlaces.text(for: place, in: song, track: track)
             if !odd.isEmpty { told.append(odd) }
         }
@@ -194,6 +194,7 @@ public actor AssistantConversation {
         var copy = memory.waiting?.after ?? song
         var start = copy
         var hasStarted = false
+        var hasAskedForMore = false
         let isOnlyAsked = AssistantHints.forbidsChanges(question)
         var fingering = Fingering()
         for _ in 0..<Self.mostRounds {
@@ -231,6 +232,18 @@ public actor AssistantConversation {
                         bars.prefix(1).uppercased() + bars.dropFirst()
                             + " still \(left.count == 1 ? "has" : "have") notes without a finger.")
                 }
+                let missing = AssistantUnfinished.list(
+                    for: question, about: place.bars(of: song), from: original, to: copy,
+                    track: track)
+                if !missing.isEmpty, !hasAskedForMore {
+                    hasAskedForMore = true
+                    memory.messages.append(
+                        .player(
+                            "(Not finished: \(missing.joined(separator: "; ")). Do that too with "
+                                + "rewrite_bars, then answer again.)"))
+                    continue
+                }
+                reply.notes += missing.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." }
                 reply.said = answer.text.trimmed
                 return try finish(
                     reply, from: original, to: copy, isChanged: copy != start,

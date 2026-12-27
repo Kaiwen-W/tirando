@@ -52,11 +52,19 @@ actor SavedAnswers: AssistantConnection {
 
     /// Commands for `edit_song`, as JSON.
     nonisolated static func edits(_ commands: String...) -> Saved {
+        call("edit_song", "{\"commands\": [\(commands.joined(separator: ", "))]}")
+    }
+
+    /// Whole bars for `rewrite_bars`, as JSON.
+    nonisolated static func rewrites(_ bars: String...) -> Saved {
+        call("rewrite_bars", "{\"bars\": [\(bars.joined(separator: ", "))]}")
+    }
+
+    nonisolated private static func call(_ name: String, _ arguments: String) -> Saved {
         output(
             [
-                "type": "function_call", "call_id": "call_\(commands.hashValue)",
-                "name": "edit_song",
-                "arguments": "{\"commands\": [\(commands.joined(separator: ", "))]}",
+                "type": "function_call", "call_id": "call_\(arguments.hashValue)",
+                "name": name, "arguments": arguments,
             ], 10, 1)
     }
 

@@ -294,14 +294,30 @@ private struct BarRewriter {
         }
     }
 
-    /// For a new note where the old beat has none to go by: the note before it in its voice, else
-    /// the nearest in its voice, else in the other.
+    /// For a new note where the old beat has none to go by: the note before it in its voice. In a
+    /// voice that was empty, as in a new bar, as loud as the bars around it usually are: the one
+    /// note beside it may be an accent.
     private func loudness(after beats: [Beat], in part: Part) -> Int8? {
         if let last = beats.last(where: { !$0.notes.isEmpty })?.notes.first { return last.dynamic }
-        return [part.voice, 1 - part.voice].lazy.compactMap {
-            NoteEditor.neighbourDynamic(
-                bar: part.bar, index: -1, voice: $0, in: before.tracks[track])
-        }.first
+        let measures = before.tracks[track].measures
+        func levels(_ bar: Int, _ voice: Int) -> [Int8] {
+            guard measures[bar].voices.indices.contains(voice) else { return [] }
+            return measures[bar].voices[voice].beats.flatMap(\.notes).compactMap(\.dynamic)
+        }
+        for voice in [part.voice, 1 - part.voice] {
+            if voice == part.voice, !levels(part.bar, voice).isEmpty {
+                return NoteEditor.neighbourDynamic(
+                    bar: part.bar, index: -1, voice: voice, in: before.tracks[track])
+            }
+            let near = measures.indices.filter { !levels($0, voice).isEmpty }
+                .sorted { (abs($0 - part.bar), $0) < (abs($1 - part.bar), $1) }.prefix(4)
+            let counts = Dictionary(grouping: near.flatMap { levels($0, voice) }) { $0 }
+            // The softer of two that are as common.
+            if let usual = counts.max(by: { ($0.value.count, $1.key) < ($1.value.count, $0.key) }) {
+                return usual.key
+            }
+        }
+        return nil
     }
 
     // MARK: What went with its beat
