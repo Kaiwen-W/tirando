@@ -63,7 +63,7 @@ public actor AssistantConversation {
         case selection(ClosedRange<Int>)
         case wholeSong
 
-        fileprivate func bars(of song: Song) -> Range<Int> {
+        func bars(of song: Song) -> Range<Int> {
             let all = song.measureHeaders.indices
             return switch self {
             case .cursor(let bar): (bar..<bar + 1).clamped(to: all)
@@ -182,6 +182,12 @@ public actor AssistantConversation {
         if AssistantHints.kind(of: question) == .mistakes {
             let odd = SuspectPlaces.text(for: place, in: song, track: track)
             if !odd.isEmpty { told.append(odd) }
+        }
+        if service.isLocal, AssistantHints.kind(of: question) == .simpler {
+            // A change that waits is what is made simpler still.
+            told.append(
+                SimplerBars.text(
+                    for: place.bars(of: song), in: memory.waiting?.after ?? song, track: track))
         }
         memory.messages.append(
             .player(([question, place.words] + news + told).joined(separator: "\n\n")))

@@ -314,9 +314,9 @@ Uses the look chosen in S9.10. Covers R8f.
 ### S9.13 Final check
 Covers §1.
 - [ ] The four requests are made in the installed app on both songs, with Sol and with Qwen4. The user accepts each result or says what is wrong.
-- [ ] One edit and one question are tried with Ollama; the README says what was found.
-- [ ] Every file kept and saved opens in MuseScore.
-- [ ] The README's setup steps are followed from a fresh clone.
+- Ollama is left out (the user, 2026-12-27): LM Studio does the same job, and the README only names LM Studio. It stays untested.
+- [ ] Every file kept and saved opens in MuseScore. (All 16 edits saved by `tabtool ask` do, 2026-12-27; files saved from the app window are still to come.)
+- [x] The README's setup steps are followed from a fresh clone.
 - Prove: `scripts/check.sh` · `scripts/musescore-check.sh <file>` · `scripts/build-app.sh`
 
 ## 7. Risks, migration and rollback
@@ -348,7 +348,7 @@ Covers §1.
 **Assumed, and where it gets settled**
 - Edits work as well with notes given as shapes as they did with sounding notes: S9.4
 - One prompt works for both questions and edits: settled in S9.6. Sol passed 18 of 18 edits and got all four questions right. Qwen4 needed reminders about questions, and its explanations still have slips
-- Ollama behaves like LM Studio, including effort `none` (only its documentation was read): S9.13
+- Ollama behaves like LM Studio, including effort `none` (only its documentation was read): not tried, left out of S9.13 by the user
 - macOS asks for Keychain access after each rebuild, because the app has no signing identity. S9.5 only saves, finds and deletes the key and never reads it, so this shows at the first question. Seen in S9.6: it asks once for a build, then not again; after a rebuild wasn't tried
 - The key signature stored in a file is right. If it isn't, the facts are wrong too, so they say "according to the file": S9.6
 - The chat fits the side panel, which is 340 points wide at most: S9.6's mockups

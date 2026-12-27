@@ -22,18 +22,7 @@ enum AssistantPrompt {
         Before you change the song
         - Make the change by calling a tool, one call at a time. Never write the call or the new \
         bar in your answer.
-        - Simplifying is leaving notes out, never composing. Use rewrite_bars, with the thumb null. \
-        In 4/4 the new melody has at most four notes. Find in the melody above what starts at @1, \
-        @2, @3 and @4. Copy those notes, same string and fret, each at its own place and 1/4 long, \
-        and leave out everything that starts between them. If a rest starts there, put the next \
-        note before the following count there instead. If nothing starts there, a longer note is \
-        still sounding: leave it its length. Leave out the [ ] marks, but a [tie] at @1 stays, as \
-        that note is held from the bar before. Keep chord names and text. Example: "@1 1/8 \
-        G0[tie]=G3 {chord C}; @1.5 1/8 G2=A3; @2 1/8 rest; @2.5 1/8 B3=D4; @3 1/16 B0[hammer]=B3; \
-        @3.25 1/16 B1=C4; @3.5 1/8 G2=A3; @4 1/4 G0=G3" becomes "@1 1/4 G0[tie] {chord C}; @2 1/4 \
-        B3; @3 1/4 B0; @4 1/4 G0". If the tool says both voices play a string, leave that note out \
-        of the melody and make the one before it longer. Only if the melody has nothing between \
-        the counts, leave notes out of the thumb instead, but never its lowest ones.
+        - Simplifying is leaving notes out, never composing.
         - In rewrite_bars the lengths of a voice must add up to the bar: in 4/4, to 1/1.
         - For the same change in many bars, give one command with from_bar and to_bar, not one for \
         each bar.

@@ -558,6 +558,29 @@ import Testing
         #expect(plain.said == "Two empty bars." && plain.notes.isEmpty)
     }
 
+    /// The simpler bars to copy go with a request to simplify, and with nothing else (S9.13).
+    /// OpenAI's models do it well by themselves.
+    @Test(arguments: [
+        ("Simplify this bar", true), ("Can you make this bar easier?", true),
+        // How to simplify went with every question, and Qwen4 simplified this one too.
+        ("Write a variation of these bars", false),
+        ("Suggest an easier fingering", false), ("Why?", false),
+    ])
+    func onlyALocalModelAskedToSimplifyGetsSimplerBars(question: String, wants: Bool) async throws {
+        let song = try softSpot()
+        let words = "The app has worked out simpler bars"
+        for isLocal in [true, false] {
+            let saved = SavedAnswers([says("Yes.")])
+            let talk =
+                isLocal
+                ? conversation(saved, service: .thisMac(.lmStudio)) : conversation(saved)
+            _ = try await talk.ask(question, about: .cursor(bar: 16), song: song)
+            let sent = try #require(await saved.sent.first)
+            #expect(sent.contains(words) == (wants && isLocal))
+            #expect(!sent.contains("at most four notes"))
+        }
+    }
+
     /// Qwen4 names chords after their bass alone, so it gets names worked out by the app (S9.10).
     @Test func onlyALocalModelGetsChordNamesToStartFrom() async throws {
         var song = try softSpot()
@@ -749,6 +772,9 @@ import Testing
         let local = AssistantService.thisMac(.lmStudio)
         let tooSmall =
             "The number of tokens to keep from the initial prompt is greater than the context length"
+        func needs(_ thousands: Int) -> String {
+            "This song needs about \(thousands),000 tokens of context. Set it higher in LM Studio."
+        }
         let table: [(AssistantService?, SavedAnswers.Saved, String)] = [
             (nil, .failure(.notConnectedToInternet), "There's no internet connection."),
             (nil, .failure(.cannotFindHost), "There's no internet connection."),
@@ -781,20 +807,22 @@ import Testing
             ),
             (
                 local, failure(400, "", tooSmall),
-                "This song needs about 39,000 tokens of context. Set it higher in LM Studio."
+                needs(38)
             ),
             (
                 local, .json(#"{"error": "\#(tooSmall)"}"#, status: 400),
-                "This song needs about 39,000 tokens of context. Set it higher in LM Studio."
+                needs(38)
             ),
             (local, .failure(.timedOut), "LM Studio took too long to answer."),
         ]
         for (service, answer, message) in table {
             // Once at the first request, and once in the middle of an edit.
-            for answers in [[answer], [edits(thump), answer]] {
+            for (answers, isInAnEdit) in [([answer], false), ([edits(thump), answer], true)] {
                 let talk = conversation(SavedAnswers(answers), service: service)
                 let found = await Self.problem(talk, "Thump", song)
-                #expect(found?.message == message)
+                // By then the chat is longer, so it needs more.
+                let expected = isInAnEdit && message == needs(38) ? needs(39) : message
+                #expect(found?.message == expected)
                 #expect(!"\(String(reflecting: found))".contains("VerySecret"))
             }
         }

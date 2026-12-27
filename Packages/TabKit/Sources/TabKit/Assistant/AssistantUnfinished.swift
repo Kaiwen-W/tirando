@@ -9,7 +9,7 @@ enum AssistantUnfinished {
         switch AssistantHints.kind(of: question) {
         case .variation: unvaried(bars, from: before, to: after, track: track)
         case .newBars: unwritten(from: before, to: after, track: track)
-        case .mistakes, nil: []
+        case .mistakes, .simpler, nil: []
         }
     }
 

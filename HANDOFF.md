@@ -1,13 +1,13 @@
-# Tirando handoff · 27 December 2026 (S9.12 done, S9.13 not started)
+# Tirando handoff · 27 December 2026 (S9.12 done, S9.13 under way)
 
 ## 1. Goal
-M9, AI assistant. Only slice **S9.13 "Final check"** ([plan](plans/ai-assistant/plan.md) §6) is left: the four requests of plan §1 in the installed app on both songs, Ollama, MuseScore, and the README's setup from a fresh clone.
+M9, AI assistant. Only slice **S9.13 "Final check"** ([plan](plans/ai-assistant/plan.md) §6) is left: the four requests of plan §1 in the installed app on both songs, MuseScore, and the README's setup from a fresh clone.
 
 ## 2. Status
-S9.12 is done: the user listened to the clips on 27 December and said they sound fine. S9.13 hasn't been started; the user wants to be asked first.
+S9.12 is done and pushed. S9.13 is under way, without Ollama (the user's choice): everything that doesn't need the app window is done, see S9.13 in progress.md.
 
 ## 3. Done this session
-- Committed: S9.1 `9723f42`, S9.2 `359befa`, S9.3 `bc968af`, S9.4 `e4fd573`, S9.5 `6c72970`, S9.6 `dc3e960`, S9.7 `71fe1dd`, key to the marks `5c2dfc9`, S9.8 `4d96e2e`, S9.9 `1f95d34`, S9.10 `abd748d`, S9.11 `a6483fe`. S9.12 is the commit `Assistant: new bars and variations (S9.12)`; the user said to push after it.
+- Committed: S9.1 `9723f42`, S9.2 `359befa`, S9.3 `bc968af`, S9.4 `e4fd573`, S9.5 `6c72970`, S9.6 `dc3e960`, S9.7 `71fe1dd`, key to the marks `5c2dfc9`, S9.8 `4d96e2e`, S9.9 `1f95d34`, S9.10 `abd748d`, S9.11 `a6483fe`. S9.12 `c5f7549`. All pushed.
 - S9.12, engine files in `Packages/TabKit/Sources/TabKit/Assistant/`:
   - `AssistantExtra.swift`: sixth ready-made request, `writeVariation`; its icon is in `App/Sources/IdeaRow.swift`.
   - `AssistantHints.swift`: `kind(of:)` finds requests for new bars or a variation by their words; how to write them goes with the question.
@@ -16,8 +16,7 @@ S9.12 is done: the user listened to the clips on 27 December and said they sound
   - `scripts/ai-check.py`: `intro`, `variation`, `judge_music`. Tests, README, AGENTS.md (one command line), plan, tested-prompt and progress.md go with it.
 
 ## 4. In progress
-Nothing is half finished.
-The clips the user approved are in `out/s912/sound/`, from GPT-6.2 Sol's answers in `out/ai-check/2026-12-26-233227/`.
+S9.13 waits for the user to try the four requests in the installed app. What they heard as wrong in Qwen4's clips is fixed (`SimplerBars.swift`, `AssistantHints.swift`, `AssistantPrompt.swift`, `ai-check.py`), and they say the new clips are fine. The fix is committed, not pushed. See S9.13 in progress.md.
 
 ## 5. Verification
 - `scripts/check.sh` on S9.12: **`ALL CHECKS PASSED`**. Engine: 942 tests in 64 suites. App: 483 passed, 0 failed, 0 skipped (462 tests). Log: `out/s912/check-commit.log`.
@@ -48,13 +47,15 @@ The clips the user approved are in `out/s912/sound/`, from GPT-6.2 Sol's answers
 - Quick loops (git-ignored): `out/s97/e.sh <Suite>…` (engine), `out/s97/t.sh <Suite>…` (app). Add `</dev/null` to commands; `ls` is aliased, use `/bin/ls`. Never run two xcodebuild builds at once.
 - In the pictures the chat says "Bar 1" under the question: they are staged with `--ask`, which leaves the cursor there.
 - Known and left alone: a removed note is squeezed in between its neighbours in the comparison (bar 10 in `variation-light.png`). The user was told, and offered more room.
-- `~/Applications/Tirando.app` was built on 25 December at 19:29, before S9.7: it has no edits or comparison.
-- LM Studio's server is stopped and Qwen4 is unloaded.
+- `~/Applications/Tirando.app` was built on 27 December at 01:01, with S9.12 and the fix of S9.13.
+- LM Studio's server is running with Qwen4 loaded, for the user to try the app; stop both afterwards.
 
 ## 9. Next steps
-1. Ask the user whether to start S9.13, and with or without Ollama.
-2. S9.13, once the user says to start it: `scripts/build-app.sh`; the four requests of plan §1 in the installed app, on both songs, with Sol and Qwen4; one edit and one question with Ollama, and what was found in the README (it doesn't mention Ollama yet, and Ollama isn't installed on this Mac); every saved file through `scripts/musescore-check.sh`; the README's setup from a fresh clone.
+1. The user tries the four requests in the installed app, on both songs, with Sol and Qwen4. Files they save go through `scripts/musescore-check.sh`.
+2. Fix what is wrong (failing test first), then tick the first and third boxes of S9.13 in the plan.
+3. Ask before pushing: the user's word to push was for S9.12.
 
 ## 10. Questions for the user
-- Start S9.13? It replaces the installed app, asks Sol paid questions (up to $2.00) and installs Ollama with a model (a download). (a) yes to all, (b) leave out Ollama, (c) not yet. Recommended: (a).
-- Remove the test key from the Keychain? (a) after S9.13, (b) now. Recommended: (a), as S9.13 may need it.
+- How did the four requests go in the app window?
+- Push the S9.13 commit?
+- Remove the test key from the Keychain once S9.13 is done? Recommended: yes.

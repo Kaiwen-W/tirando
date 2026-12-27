@@ -127,7 +127,7 @@ def read_song(path):
             for beat in re.split(r"; (?=@)", match[2]):
                 place, _, rest = beat[1:].split(" ", 2)
                 played, _, marks = rest.partition("{")
-                notes = [{"string": n[0], "fret": n[1], "held": "tie" in n[2], "pitch": n[3]}
+                notes = [{"string": n[0], "fret": n[1], "held": "tie" in n[2], "pitch": n[3], "marks": n[2]}
                          for n in NOTE.findall(played)]
                 bar[match[1]].append((float(place), notes, marks))
     return bars
@@ -187,6 +187,41 @@ def kept(before, after):
     return tunes, basses
 
 
+def chord_tones(name):
+    """Em7 -> E G B D, D9 -> D F# A C E, as pitch classes."""
+    root, kind, bass = chord_parts(name)
+    third, fifth = {"m": (3, 7), "dim": (3, 6), "aug": (4, 8), "5": (7, 7)}.get(kind, (4, 7))
+    tones = {0, fifth} | ({2, 5} if kind == "sus" else {third})
+    ending = name.split("/")[0]
+    if re.search(r"7|9|11|13", ending) and "add" not in ending:
+        tones.add(11 if "maj" in ending else 10)
+    if re.search(r"9|11|13", ending):
+        tones.add(2)
+    if "6" in ending:
+        tones.add(9)
+    return {(root + tone) % 12 for tone in tones} | {bass}
+
+
+def unresolved(before, after):
+    """Melody notes that only led into another, by a slide, hammer-on or pull-off, and are now held
+    in its place though they aren't in the chord. The user heard these as wrong (S9.13)."""
+    names = sorted((place, match[1].strip()) for voice in before.values() for place, _, marks in voice
+                   if (match := re.search(r"(?:^|[ ,])chord ([^,}]+)", marks)))
+    found, old = [], before["melody"]
+    for (place, notes, _), (then, following, _) in zip(old, old[1:]):
+        chord = [name for at, name in names if at <= place]
+        for note in notes:
+            to = [n["pitch"] for n in following if n["string"] == note["string"] and not n["held"]]
+            if not re.search("hammer|Slide", note["marks"]) or not to or not note["pitch"] or not chord:
+                continue
+            here, there = ([n["pitch"] for at, new, _ in after["melody"] if int(at) in beats for n in new]
+                           for beats in ({int(place)}, {int(place), int(then)}))
+            if (note["pitch"] in here and to[0] not in there
+                    and midi(note["pitch"]) % 12 not in chord_tones(chord[-1])):
+                found.append(f"{note['pitch']} held over {chord[-1]}, without the {to[0]} it leads to")
+    return found
+
+
 # ---- Judging an edit
 
 def judge(request, song, answer, before, after):
@@ -231,6 +266,7 @@ def judge(request, song, answer, before, after):
             wrong.append("too little left")
         if stretch(new) > stretch(old):
             wrong.append("a bigger stretch")
+        wrong += unresolved(old, new)
         # It may drop playing marks and the words about them, but not these.
         gone = [b for b in beats if "chord name" in b and not b.endswith("added")]
         # A note in another place is a new one, as loud as its neighbours.
@@ -271,6 +307,11 @@ def judge_music(request, first, last, answer, before, after):
             have, had = sum(k[part][0] for k in both), sum(k[part][1] for k in both)
             if have < least * had:
                 wrong.append(f"only {have} of {had} {name} notes kept")
+        # Leaving notes out is simplifying, not varying (heard by the user in S9.13).
+        left, had = (sum(not note["held"] for bar in bars if bar in song for _, notes, _ in song[bar]["melody"]
+                         for note in notes) for song in (after, before))
+        if left < 2 / 3 * had:
+            wrong.append(f"the melody is only thinned out: {left} of {had} notes")
         widest = max(4, *(stretch(before[bar]) for bar in bars))
     for bar in bars:
         new = after.get(bar, {"melody": [], "thumb": []})

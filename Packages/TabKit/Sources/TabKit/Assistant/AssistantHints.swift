@@ -2,14 +2,15 @@
 /// carries (S9.11). Found by the player's words, as they may have changed a ready-made request;
 /// without it a question is still answered, only less well.
 enum AssistantHints {
-    enum Kind { case mistakes, newBars, variation }
+    enum Kind { case mistakes, newBars, variation, simpler }
 
     static func text(for question: String) -> String? {
         switch kind(of: question) {
         case .mistakes: mistakes
         case .newBars: newBars
         case .variation: variation
-        case nil: nil
+        // Only for models on this Mac, with the bars: `SimplerBars`.
+        case .simpler, nil: nil
         }
     }
 
@@ -18,6 +19,12 @@ enum AssistantHints {
             question.lowercased().split { !$0.isLetter && $0 != "'" && $0 != "’" }.map(String.init))
         if !words.isDisjoint(with: ["variation", "variations", "vary"]) { return .variation }
         if asksForNewBars(question) { return .newBars }
+        if words.contains(where: { $0.hasPrefix("simplif") })
+            || !words.isDisjoint(with: ["simpler", "easier"])
+                && words.isDisjoint(with: ["fingering", "fingerings", "finger", "fingers"])
+        {
+            return .simpler
+        }
         let isAboutMistakes = !words.isDisjoint(with: [
             "mistake", "mistakes", "wrong", "slip", "slips", "error", "errors", "typo", "typos",
         ])
