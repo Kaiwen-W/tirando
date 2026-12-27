@@ -397,6 +397,7 @@ extension ScoreViewController {
     /// Go to: the note a found word belongs to.
     func go(to note: LyricNote) {
         select(nil)
+        onPlacedByHand?()
         cursor = place(of: note)
         jump(toBar: note.bar)
         onCursorBarChange?(note.bar)

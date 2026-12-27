@@ -14,7 +14,7 @@ extension ScoreViewController {
     /// The keys that select, and those that act on what is selected. Returns false for any other.
     func handleSelectionKey(_ key: KeyStroke) -> Bool {
         switch (key.key, key.modifiers) {
-        case (.escape, []) where selection != nil: select(nil)
+        case (.escape, []) where selection != nil: selectByHand(nil)
         case (.delete, []) where selection != nil, (.forwardDelete, []) where selection != nil:
             deleteSelected()
         case (.left, [.shift]): extend(.previousBeat)
@@ -41,7 +41,12 @@ extension ScoreViewController {
     private func extend(_ move: SelectionMove?) {
         guard let move else { return }
         let new = cursorMap.extended(selection, from: cursor, move)
-        select(new, cursor: new.head)
+        selectByHand(new, cursor: new.head)
+    }
+
+    private func selectByHand(_ new: TabSelection?, cursor: TabCursor? = nil) {
+        onPlacedByHand?()
+        select(new, cursor: cursor)
     }
 
     /// ⇧-click: the selection reaches to the moment clicked. The voice and string stay.
@@ -50,10 +55,10 @@ extension ScoreViewController {
     }
 
     /// Edit › Select Bar (⌘B): the cursor's bar in both voices. The cursor stays.
-    @objc func selectBar(_ sender: Any?) { select(cursorMap.bar(at: cursor)) }
+    @objc func selectBar(_ sender: Any?) { selectByHand(cursorMap.bar(at: cursor)) }
 
     /// Edit › Select All (⌘A). The cursor and the page stay where they are.
-    @objc override func selectAll(_ sender: Any?) { select(cursorMap.everything) }
+    @objc override func selectAll(_ sender: Any?) { selectByHand(cursorMap.everything) }
 
     @objc func copy(_ sender: Any?) {
         let (clip, message) = editor.copy(selection)

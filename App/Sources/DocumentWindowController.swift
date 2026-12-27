@@ -195,6 +195,7 @@ final class DocumentWindowController: NSWindowController, NSToolbarDelegate,
             guard let score else { return nil }
             return .init(song: score.song, track: score.editor.track, place: score.placeToAskAbout)
         }
+        score.onPlacedByHand = { [weak ask] in ask?.placedByHand() }
         ask.onLeave = { [weak self] in self?.focusTab() }
         ask.onBarChosen = { [weak score] bar in
             // It can have been deleted since the answer came.

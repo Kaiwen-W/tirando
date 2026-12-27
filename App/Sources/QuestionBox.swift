@@ -9,6 +9,14 @@ final class QuestionBox: NSView, NSTextViewDelegate {
     /// Tells when it gets or loses the keyboard, for the outline.
     private final class TextView: NSTextView {
         var onFocus: (() -> Void)?
+        /// The key being handled is held down.
+        private(set) var isRepeating = false
+
+        override func keyDown(with event: NSEvent) {
+            isRepeating = event.isARepeat
+            super.keyDown(with: event)
+            isRepeating = false
+        }
 
         override func becomeFirstResponder() -> Bool {
             defer { onFocus?() }
@@ -21,7 +29,8 @@ final class QuestionBox: NSView, NSTextViewDelegate {
         }
     }
 
-    let textView: NSTextView
+    var textView: NSTextView { typed }
+    private let typed: TextView
     let scrollView = NSScrollView()
     private let placeholder = NSTextField(labelWithString: "Ask about this song")
     /// ⌘Z in the box takes back typing, not the song's last edit.
@@ -31,12 +40,14 @@ final class QuestionBox: NSView, NSTextViewDelegate {
 
     var onSend: (() -> Void)?
     var onLeave: (() -> Void)?
+    /// Backspace with nothing written; not when it was held down to delete what was.
+    var onDeleteNothing: (() -> Void)?
     /// It may need another height.
     var onChange: (() -> Void)?
 
     init() {
         let textView = TextView(usingTextLayoutManager: false)
-        self.textView = textView
+        typed = textView
         super.init(frame: .zero)
         textView.onFocus = { [weak self] in
             // The window changes its first responder just after this.
@@ -146,6 +157,8 @@ final class QuestionBox: NSView, NSTextViewDelegate {
         case #selector(insertNewline(_:)): onSend?()
         case #selector(cancelOperation(_:)), #selector(NSTextView.complete(_:)): onLeave?()
         case #selector(insertTab(_:)), #selector(insertBacktab(_:)): break  // a tab is no letter
+        case #selector(deleteBackward(_:)) where textView.string.isEmpty:
+            if !typed.isRepeating { onDeleteNothing?() }
         default: return false  // ⌥Return starts a new line
         }
         return true

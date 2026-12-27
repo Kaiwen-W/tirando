@@ -335,11 +335,14 @@ Asked for by the user on 2026-12-27, to be built before S9.13 is finished. Exten
 - Prove: `scripts/test-app.sh` · light and dark screenshots; one paid question to compare with OpenAI's own usage page, if the user wants it
 
 ### S9.15 A question about no bar: the whole song (UI)
-Asked for by the user on 2026-12-27. Extends R1. Begins with [mockups](https://claude.ai/artifact/GmYrQAREoDterSGdjCbbv3) (R16; `out/s915/whole-song-designs.html`), not picked yet.
-- Today: every bar of the song goes with the chat anyway, and the engine knows "the whole song" (`Place.wholeSong`), but the app never uses it: the cursor always stands in a bar, so each question names one. `⌘A` in the tab comes close ("Bars 1–89").
-- [ ] A question can be asked without any bar. It is then about the whole song, and says so above the box and under the question.
-- [ ] "This bar" and selected bars keep working.
-- Tests first: app `AskPanelTests`
+Asked for by the user on 2026-12-27. Extends R1. Begins with [mockups](https://claude.ai/artifact/GmYrQAREoDterSGdjCbbv3) (R16; `out/s915/whole-song-designs.html`).
+- Picked by the user on 2026-12-27: **A, 1a**.
+  - A: a × on the label ("Bar 17 ×"), or Backspace in an empty question box, takes the bar away. The label then reads "The whole song", with "Use bar 17" beside it.
+  - 1a: it lasts until the player clicks, moves or selects in the tab. The music, an answer's links, typing frets, a new chat and another track don't end it.
+- Before: every bar of the song goes with the chat anyway, and the engine knows "the whole song" (`Place.wholeSong`), but the app never used it: the cursor always stands in a bar, so each question named one. `⌘A` in the tab comes close ("Bars 1–89").
+- [x] A question can be asked without any bar. It is then about the whole song, and says so above the box and under the question.
+- [x] "This bar" and selected bars keep working.
+- Tests first: app `AskWholeSongTests`
 - Prove: `scripts/test-app.sh` · light and dark screenshots
 
 ## 7. Risks, migration and rollback

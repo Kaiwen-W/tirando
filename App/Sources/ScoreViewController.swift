@@ -71,6 +71,7 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
                 statusMessage = nil
                 waiting = nil
                 selection = nil
+                if !isMovingWithMusic { onPlacedByHand?() }
             }
             chordField.close(returningKeyboard: true)  // it belonged to the old place
             showCursor()
@@ -101,6 +102,9 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
     var onOverviewChange: ((SongOverview) -> Void)?
     /// Called whenever the cursor or the song may have changed (the bar panel follows).
     var onCursorShown: (() -> Void)?
+    /// Called when the player clicked, moved or selected in the tab, even if the cursor was there
+    /// already; not for edits, the music or another track (S9.15).
+    var onPlacedByHand: (() -> Void)?
     /// Opens the chat about the song (S9.6).
     var onAsk: (() -> Void)?
     /// What "this bar" means in a question: the bars selected, else the cursor's.
@@ -363,6 +367,7 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
         }
         guard let move else { return false }
         select(nil)  // even where the cursor can go no further
+        onPlacedByHand?()
         cursor = cursorMap.moved(cursor, move)
         switch move {
         case .stringUp, .stringDown, .otherVoice, .voice: break  // the music plays on
@@ -595,6 +600,7 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
     private func click(_ target: TabLayout.Target) {
         if lyricsBox.isOpen { return moveTextCursor(to: target) }
         select(nil)
+        onPlacedByHand?()
         stopAsking()
         if let voice = target.voice {
             let there = cursorMap.cursor(
@@ -610,6 +616,7 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
     /// Go to: the bar's first moment, keeping the string, scrolled to and highlighted.
     private func go(toBar bar: Int) {
         select(nil)
+        onPlacedByHand?()
         let index = min(max(bar - 1, 0), cursorMap.barCount - 1)
         cursor = cursorMap.moved(cursor, .firstMoment(ofBar: index))
         jump(toBar: index)
@@ -732,7 +739,9 @@ final class ScoreViewController: NSViewController, NSMenuItemValidation {
         statusMessage = nil
         playback.songChanged()
         scoreView.show(track)
+        isEditing = true  // not moved by hand
         cursor = cursorMap.start
+        isEditing = false
         showCursor()
     }
 

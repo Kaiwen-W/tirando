@@ -18,6 +18,10 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
     let stopButton = NSButton(title: "Stop", target: nil, action: nil)
     let tryAgainButton = NSButton(title: "Try Again", target: nil, action: nil)
     let placeLabel = NSTextField(labelWithString: "")
+    /// The × on the label: a question about no bar is about the whole song (S9.15, A).
+    let wholeSongButton = NSButton()
+    /// Beside the label then: "Use bar 17".
+    let useBarButton = NSButton()
     let modelLabel = NSTextField(labelWithString: "")
     let tokensLabel = NSTextField(labelWithString: "")
     /// What the chat cost so far (S9.14, C).
@@ -42,8 +46,12 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
     private let setUpLabel = NSTextField(
         wrappingLabelWithString: "Ask questions about this song. First choose who answers.")
     private var exchanges: [AskExchangeView] = []
+    /// The cursor's bar, or the bars selected.
+    private var placeInTab = AssistantConversation.Place.wholeSong
+    /// The bar was taken away, until the player moves in the tab (S9.15, 1a).
+    private var isWholeSong = false
     /// What a question asked now is about.
-    private var placeNow = AssistantConversation.Place.wholeSong
+    private var placeNow: AssistantConversation.Place { isWholeSong ? .wholeSong : placeInTab }
 
     /// The song, track and bars a question is about.
     var context: (() -> AssistantSession.Context?)?
@@ -79,6 +87,7 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
         for (button, action) in [
             (settingsButton, #selector(openSettings)), (stopButton, #selector(stopClicked)),
             (tryAgainButton, #selector(tryAgainClicked)), (newChatButton, #selector(newChat)),
+            (wholeSongButton, #selector(takeBarAway)), (useBarButton, #selector(putBarBack)),
         ] {
             button.target = self
             button.action = action
@@ -91,7 +100,13 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
         newChatButton.toolTip = "New Chat"
         placeLabel.font = .systemFont(ofSize: 11, weight: .semibold)
         placeLabel.textColor = .ask(light: 0x0066D6, dark: 0x4CA6FF)
-        placeLabel.toolTip = "What “this bar” means: the bar of the cursor, or the bars selected"
+        wholeSongButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .bold))
+        wholeSongButton.contentTintColor = placeLabel.textColor
+        wholeSongButton.toolTip = "Ask about the whole song"
+        useBarButton.font = .systemFont(ofSize: 11)
+        useBarButton.contentTintColor = .secondaryLabelColor
+        for button in [wholeSongButton, useBarButton] { button.isBordered = false }
         for label in [modelLabel, tokensLabel] {
             label.font = .systemFont(ofSize: 11)
             label.textColor = .tertiaryLabelColor
@@ -109,14 +124,16 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
         box.onSend = { [weak self] in self?.send() }
         box.onLeave = { [weak self] in self?.leave() }
         box.onChange = { [weak self] in self?.view.needsLayout = true }
+        box.onDeleteNothing = { [weak self] in self?.setWholeSong(true) }
         for view in ideaHeadings + ideaRows + exampleButtons as [NSView] { page.addSubview(view) }
         for view in [
-            chatScroll, line, placeBackdrop, placeLabel, ideasButton, box, modelLabel, tokensLabel,
-            totalButton, setUpLabel, settingsButton,
+            chatScroll, line, placeBackdrop, placeLabel, wholeSongButton, useBarButton, ideasButton,
+            box, modelLabel, tokensLabel, totalButton, setUpLabel, settingsButton,
         ] {
             root.addSubview(view)
         }
         view = root
+        namePlace()
         refresh()
     }
 
@@ -125,11 +142,40 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
     /// The cursor or the selection moved, or Ask was opened.
     func show(_ place: AssistantConversation.Place) {
         session.lookAtSettings()
-        placeNow = place
-        let name = Self.name(of: place)
-        guard placeLabel.stringValue != name else { return }
-        placeLabel.stringValue = name
+        guard placeInTab != place else { return }
+        placeInTab = place
+        namePlace()
         if isViewLoaded { view.needsLayout = true }
+    }
+
+    /// The player clicked, moved or selected in the tab, even where the cursor was already: the
+    /// next question is about that place again (S9.15, 1a).
+    func placedByHand() { setWholeSong(false) }
+
+    private func setWholeSong(_ isWhole: Bool) {
+        guard isWholeSong != isWhole else { return }
+        isWholeSong = isWhole
+        namePlace()
+        if isViewLoaded { self.place() }
+    }
+
+    private func namePlace() {
+        placeLabel.stringValue = Self.name(of: placeNow)
+        placeLabel.toolTip =
+            isWholeSong
+            ? "The next question is about the whole song"
+            : "What “this bar” means: the bar of the cursor, or the bars selected"
+        let name = Self.name(of: placeInTab)
+        let bars = name.prefix(1).lowercased() + name.dropFirst()
+        useBarButton.title = "Use \(bars)"
+        wholeSongButton.setAccessibilityLabel("Ask about the whole song, not \(bars)")
+    }
+
+    /// What a question asked now would be sent with.
+    var contextNow: AssistantSession.Context? {
+        guard var now = context?() else { return nil }
+        if isWholeSong { now.place = .wholeSong }
+        return now
     }
 
     static func name(of place: AssistantConversation.Place) -> String {
@@ -241,18 +287,11 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
             let height = box.neededHeight(width: inner + 2)
             box.frame = NSRect(x: 11, y: bottom - 6 - height, width: inner + 2, height: height)
             box.needsDisplay = true
-            placeLabel.sizeToFit()
-            placeBackdrop.frame = NSRect(
-                x: 12, y: box.frame.minY - 7 - 18, width: placeLabel.frame.width + 10, height: 18)
-            placeLabel.frame.origin = CGPoint(x: 17, y: placeBackdrop.frame.minY + 2)
-            ideasButton.sizeToFit()
-            let ideas = ideasButton.frame.size
-            ideasButton.frame.origin = CGPoint(
-                x: bounds.width - 12 - ideas.width,
-                y: (placeBackdrop.frame.midY - ideas.height / 2).rounded())
+            placeLabelLine(y: box.frame.minY - 7 - 18, width: bounds.width)
             bottom = placeBackdrop.frame.minY - 9
             line.frame = NSRect(x: 0, y: bottom, width: bounds.width, height: 1)
         } else {
+            for button in [wholeSongButton, useBarButton] { button.isHidden = true }
             let width = min(240, inner)
             let height =
                 setUpLabel.cell?.cellSize(
@@ -275,6 +314,26 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
         chatScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bottom))
         placeChat(width: bounds.width)
         if wasAtEnd { scroll(to: .greatestFiniteMagnitude) }
+    }
+
+    /// What the next question is about, and Ideas at the right.
+    private func placeLabelLine(y: CGFloat, width: CGFloat) {
+        ideasButton.sizeToFit()
+        let ideas = ideasButton.frame.size
+        ideasButton.frame.origin = CGPoint(
+            x: width - 12 - ideas.width, y: (y + 9 - ideas.height / 2).rounded())
+        placeLabel.sizeToFit()
+        placeLabel.frame.origin = CGPoint(x: 17, y: y + 2)
+        wholeSongButton.isHidden = isWholeSong
+        wholeSongButton.frame = NSRect(x: placeLabel.frame.maxX, y: y, width: 18, height: 18)
+        placeBackdrop.frame = NSRect(
+            x: 12, y: y, width: placeLabel.frame.width + (isWholeSong ? 10 : 24), height: 18)
+        useBarButton.sizeToFit()
+        useBarButton.frame = NSRect(
+            x: placeBackdrop.frame.maxX + 8, y: y, width: useBarButton.frame.width, height: 18)
+        // In a narrow panel a click in the tab still brings the bar back.
+        useBarButton.isHidden =
+            !isWholeSong || useBarButton.frame.maxX + 8 >= ideasButton.frame.minX
     }
 
     /// The model, the tokens and the cost on one line. A long name is shortened, never a number.
@@ -497,9 +556,19 @@ final class AskPanelViewController: NSViewController, NSPopoverDelegate {
 
     private func send() {
         let question = questionBox.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, !session.isThinking, let context = context?() else { return }
+        guard !question.isEmpty, !session.isThinking, let context = contextNow else { return }
         box.start(with: "")
         session.ask(question, context)
+    }
+
+    @objc private func takeBarAway() {
+        setWholeSong(true)
+        focus()
+    }
+
+    @objc private func putBarBack() {
+        setWholeSong(false)
+        focus()
     }
 
     /// "Look again", for each edit that isn't shown now.

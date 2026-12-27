@@ -261,7 +261,7 @@ _Last updated: 2026-12-27_
 - The app is now called Tirando (chosen 2026-12-24): menus, Recent window, messages, `Info.plist` and `scripts/build-app.sh`, which installs `~/Applications/Tirando.app`. Red first: `out/rename/red.log`. Installed and pushed 2026-12-24; the old app is in the Bin. The GitHub repository is now `Kaiwen-W/tirando`.
 - App icon and logo added (approved 2026-12-24): `Brand/`, `App/Assets.xcassets`, `project.yml`; test `AppShellTests.theIconIsAGoldTOnBlack`. Red first: `out/rename/icon-red.log`. The user can upload `Brand/social-preview.png` in the GitHub repository's settings (it can't be done from the command line).
 - `README.md` (screenshots in `docs/`) and `LICENSE` (MIT, the user's choice) added 2026-12-24.
-- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 02:10, with S9.14 (before its commit); reinstalling needs the user's OK.
+- The installed app (`~/Applications/Tirando.app`) was built on 2026-12-27 at 13:35, with S9.14 and S9.15; reinstalling needs the user's OK.
 - Your checks for S2.1 (I can't do these): double-click a .gp5 in Finder once the app is installed (`scripts/build-app.sh`, needs your OK); File › Open Recent.
 - Your checks for S2.2: pinch-zoom and ⌘+/⌘−/⌘0 in the real app; the glide when jumping.
 - Your checks for S2.3: the toolbar switch and ⌘1–⌘3 in the real app, and that the style is still chosen after quitting and reopening (needs `scripts/build-app.sh` again, with your OK).
@@ -472,6 +472,15 @@ _Last updated: 2026-12-27_
 - Saved chats for pictures can say how many `seconds` an answer took; `Fixtures/assistant/cost.json` and `local-working.json` are new.
 - Pictures: `out/s914/{cost,local-working}-{light,dark}.png`, and `out/s914/app/` for the details and the prices. Red first: `out/s914/red/`. Full check: `out/s914/check.log` (955 engine tests, 508 app). The first run failed: `noKeyIsSaved` counts the saved chats, which are 18 now, not 16.
 - Not checked: the amounts against OpenAI's own usage page (needs a paid question and the user's word), and clicking in the installed app.
+
+### S9.15 — A question about no bar: the whole song (2026-12-27)
+- Asked for by the user. Picks from the mockups: A, 1a (plan, S9.15). Built on top of S9.14 (`f20db44`). Committed, pushed and installed on 2026-12-27, as the user asked.
+- The engine had `Place.wholeSong` already; only the app never used it. No change in `Packages/TabKit`.
+- `ScoreViewController.onPlacedByHand` tells Ask of a click, move or selection in the tab, even where the cursor was already. Edits, the music, an answer's links and another track don't count.
+- Holding Backspace to delete a question stops at the last letter: only a new press takes the bar away. In a panel too narrow for "Use bar 17" that button is hidden.
+- `AskWholeSongTests`: 13 tests, 12 red first (`out/s915/red/app.log`); the other says nothing shows before a model is set up.
+- Checked: lint, 955 engine tests, writer check, 521 app tests, all passed (`scripts/check.sh`: `ALL CHECKS PASSED`, `out/s915/check.log`).
+- Pictures: `out/s915/{bar,whole-song,answered}-{light,dark}.png`. Not asked live: no real question about the whole song was sent from the app.
 
 ### S9.13 — Final check (started 2026-12-27, not finished)
 - The user said to start without Ollama; the limit with GPT-6.2 Sol is $2.00, of which about $0.28 is spent.

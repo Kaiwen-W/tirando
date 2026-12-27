@@ -1,4 +1,4 @@
-# Tirando handoff · 27 December 2026 (S9.12 and S9.14 done, S9.13 under way)
+# Tirando handoff · 27 December 2026 (S9.12, S9.14 and S9.15 done, S9.13 under way)
 
 ## 1. Goal
 M9, AI assistant. Only slice **S9.13 "Final check"** ([plan](plans/ai-assistant/plan.md) §6) is left: the four requests of plan §1 in the installed app on both songs, MuseScore, and the README's setup from a fresh clone.
@@ -16,9 +16,9 @@ S9.12 is done and pushed. S9.13 is under way, without Ollama (the user's choice)
   - `scripts/ai-check.py`: `intro`, `variation`, `judge_music`. Tests, README, AGENTS.md (one command line), plan, tested-prompt and progress.md go with it.
 
 ## 4. In progress
-S9.15 (ask about no bar, so the whole song; asked for on 27 December): the [design page](https://claude.ai/artifact/GmYrQAREoDterSGdjCbbv3) is ready (`out/s915/whole-song-designs.html`). No code until the user has picked. S9.14 is built and installed, waiting for their word to commit.
+S9.15 (ask about no bar, so the whole song) is built to the user's pick, A and 1a: `AskPanelViewController.swift`, `QuestionBox.swift`, `ScoreViewController.onPlacedByHand`, tests in `AskWholeSongTests`. S9.14 (`f20db44`) and S9.15 are committed, pushed and in the installed app (27 December, 13:35).
 
-S9.13 waits for the user to try the four requests in the installed app. What they heard as wrong in Qwen4's clips is fixed (`SimplerBars.swift`, `AssistantHints.swift`, `AssistantPrompt.swift`, `ai-check.py`), and they say the new clips are fine. The fix is committed, not pushed. See S9.13 in progress.md.
+S9.13 waits for the user to try the four requests in the installed app. What they heard as wrong in Qwen4's clips is fixed (`SimplerBars.swift`, `AssistantHints.swift`, `AssistantPrompt.swift`, `ai-check.py`), and they say the new clips are fine. The fix is committed (`0f6ba18`) and pushed. See S9.13 in progress.md.
 
 ## 5. Verification
 - `scripts/check.sh` on S9.12: **`ALL CHECKS PASSED`**. Engine: 942 tests in 64 suites. App: 483 passed, 0 failed, 0 skipped (462 tests). Log: `out/s912/check-commit.log`.

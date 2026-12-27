@@ -78,7 +78,7 @@ Every technique is also in the menus, with its shortcut.
 
 > **Being built.** You can ask questions about the open song, and ask for changes to its notes, lengths, marks and hits, loudness, fingers, chord names and lyrics, and to its bars, sections, repeats, tempo, time signature, key, capo and tuning.
 
-Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. Its answers can be wrong.
+Press `⌘J` to open Ask beside the tab, and type a question such as “Why is this chord progression used?”. “This bar” means the bar the cursor is in, or the bars you've selected. To ask about the whole song, click the × beside the bar, or press Backspace in the empty question box; the next click or move in the tab names a bar again. Its answers can be wrong.
 
 Six requests are ready to use, in the empty chat and later under Ideas. A click writes the request in the box, where you can change it before you press Return.
 

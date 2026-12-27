@@ -9,6 +9,8 @@ import TabKit
 ///               {"question": "…", "offline": true}, {"question": "…", "waits": true},
 ///               {"question": "…", "bodies": [{…its edit…}, {…its words…}], "then": "keep"}]}
 ///
+/// With `"about": "the whole song"` the bar is taken away first (S9.15).
+///
 /// `seconds` is how long the answer took, or has taken so far when it `waits`: then the last answer
 /// never comes. `then` is what is done after it: "keep", "discard",
 /// "keep and look again", or "insert bar", which changes the song.
@@ -61,6 +63,7 @@ struct SavedAsk {
     let session: AssistantSession
     private let clock = Clock()
     private let questions: [Question]
+    private let isAboutWholeSong: Bool
     private let suiteName = "local.tabeditor.saved-ask-\(UUID().uuidString)"
 
     init(contentsOf url: URL) throws {
@@ -70,6 +73,9 @@ struct SavedAsk {
             let asks = file["asks"] as? [[String: Any]],
             let defaults = UserDefaults(suiteName: suiteName)
         else { throw Unreadable() }
+        let about = file["about"] as? String
+        guard about == nil || about == "the whole song" else { throw Unreadable() }
+        isAboutWholeSong = about != nil
         questions = try asks.map { ask in
             let waits = ask["waits"] as? Bool ?? false
             let isOffline = ask["offline"] as? Bool ?? false
@@ -104,8 +110,9 @@ struct SavedAsk {
     func play(in controller: DocumentWindowController) async {
         controller.showAsk(nil)
         let ask = controller.sidePanel.ask
+        if isAboutWholeSong { ask.wholeSongButton.performClick(nil) }
         for question in questions {
-            guard let context = ask.context?() else { return }
+            guard let context = ask.contextNow else { return }
             session.ask(question.text, context)
             clock.now += question.seconds
             ask.tick()
